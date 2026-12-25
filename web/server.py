@@ -28,6 +28,19 @@ VAULT_MAX_SLIPPAGE_BPS = 100
 VAULT_MAX_STALENESS_SECONDS = 3 * 24 * 60 * 60
 
 ALLOWED_TICKERS = ("NVDA", "AAPL", "MSFT", "GOOG", "GOOGL", "SPY")
+# Verified Robinhood Chain Testnet deployments (chain ID 46630).
+TESTNET_ADDRESSES = {
+    "USDG": "0xbC7768288fD7FDf8234116fE8F160B32AD146b63",
+    "VAULT": "0x2366888aB3f8c04F910c8477C9b52C1ADdD30390",
+    "ORACLE": "0x364928Ed5af46183CF2A2b12e867029691EE88C9",
+    "ADAPTER": "0x0224780f6868cd3c32481Cf2de404d5922d2780c",
+    "NVDA": "0xd01099f43A1120A5fd0aE8f436A2099E38231A09",
+    "AAPL": "0x998E39fa050EA0FbdDD22E8402BB4ddb73Ac9fE1",
+    "MSFT": "0x29aEe827c53736B15ba2d49b027c860800Ab82b7",
+    "GOOGL": "0x4906664B178C375bf175D00534D4A940f147E4ed",
+    "GOOG": "0x4906664B178C375bf175D00534D4A940f147E4ed",
+    "SPY": "0x270D5077de8FD1eA8907F193918043732b48eCF7",
+}
 # Qiskit's native accelerator is not reliable across concurrent request threads.
 OPTIMIZE_LOCK = threading.Lock()
 
@@ -49,6 +62,8 @@ def health_payload() -> dict[str, Any]:
         "qiskit": qiskit,
         "chainId": TESTNET_CHAIN_ID,
         "rpc": TESTNET_RPC,
+        "explorer": "https://explorer.testnet.chain.robinhood.com",
+        "contracts": TESTNET_ADDRESSES,
     }
 
 
@@ -214,6 +229,7 @@ def optimize_payload(body: dict[str, Any]) -> dict[str, Any]:
             maxiter=request["maxiter"],
             chain_id=TESTNET_CHAIN_ID,
             max_slippage_bps=request["max_slippage_bps"],
+            token_addresses=TESTNET_ADDRESSES,
         )
     result["mode"] = "local-qaoa"
     result["guardrails"] = guardrail_report(result, request)
