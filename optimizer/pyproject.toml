@@ -1,0 +1,21 @@
+[project]
+name = "quantum-rebalancer"
+version = "0.1.0"
+description = "QAOA portfolio optimizer for the Robinhood Chain Quantum Stock Token Rebalancer"
+requires-python = ">=3.11"
+dependencies = [
+    "qiskit>=1.4,<3",
+    "qiskit-aer>=0.15",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "web3>=6",
+    "eth-hash[pycryptodome]>=0.7",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

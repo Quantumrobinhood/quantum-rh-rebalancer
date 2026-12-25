@@ -1,0 +1,28 @@
+# Foundry
+cache/
+out/
+broadcast/
+foundry.lock
+
+# Python
+optimizer/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Web dashboard
+web/node_modules/
+web/dist/
+
+# Env and local artifacts
+.env
+payload.json
+optimizer/payload.json
+
+# OS
+.DS_Store
