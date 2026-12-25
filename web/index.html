@@ -9,24 +9,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <div class="app">
       <header class="topbar">
-        <a class="brand" href="#portfolio">
+        <a class="brand" href="/" data-route="dashboard">
           <span class="mono-mark" aria-hidden="true">Q</span>
           <span>
             <b>Quantum Rebalancer</b>
-            <small>Robinhood Chain Testnet · Chain ID 46630</small>
+            <small>Robinhood Chain · qRBL vault</small>
           </span>
         </a>
-        <nav class="nav" aria-label="Dashboard sections">
-          <a class="on" href="#portfolio">Portfolio</a>
-          <a href="#allocation">Allocation</a>
-          <a href="#research">QAOA Research</a>
-          <a href="#guardrails">Guardrails</a>
-          <a href="#ledger">Ledger</a>
+        <nav class="nav" aria-label="Primary">
+          <a href="/" data-route="dashboard">Dashboard</a>
+          <a href="/how-it-works" data-route="how">How It Works</a>
+          <a href="/docs" data-route="docs">Docs</a>
         </nav>
         <div class="header-meta">
           <div class="status-pills" id="statusPills">
@@ -34,6 +32,16 @@
             <span class="pill" id="networkPill"><i class="sq"></i>Checking testnet…</span>
           </div>
           <a class="vault-link mono" id="vaultLink" href="https://explorer.testnet.chain.robinhood.com/address/0x2366888aB3f8c04F910c8477C9b52C1ADdD30390" target="_blank" rel="noopener noreferrer">Vault 0x2366…0390</a>
+          <div class="wallet-box" id="walletBox">
+            <button class="net-badge" id="networkBadge" type="button">Read-only · 46630</button>
+            <button class="btn wallet-btn" id="connectWallet" type="button">Connect Wallet</button>
+            <div class="wallet-menu hidden" id="walletMenu">
+              <div class="wallet-choices" id="walletChoices"></div>
+              <button type="button" id="switchTestnet">Switch to Testnet 46630</button>
+              <button type="button" id="switchMainnet">Switch to Mainnet 4663</button>
+              <button type="button" id="disconnectWallet">Disconnect</button>
+            </div>
+          </div>
           <button class="btn" id="runButton" type="button">Run QAOA Rebalance</button>
         </div>
       </header>
@@ -41,175 +49,572 @@
       <p class="banner hidden" id="modeBanner"></p>
 
       <main>
-        <section class="hero" id="portfolio">
-          <div>
-            <div class="kicker" id="heroKicker">Quarterly rebalance · QAOA optimal basket · cardinality 3 / 5</div>
-            <h1 id="heroTitle">Three assets, chosen<br />by a <em>quantum</em> optimiser.</h1>
-            <p id="heroCopy">A depth-2 QAOA run on Qiskit Aer SamplerV2 selects a cardinality-constrained Stock Token basket. Run the optimiser to refresh weights, metrics, and on-chain commitments.</p>
-          </div>
-          <div class="nav-block">
-            <div class="nb">
-              <div class="lbl">Vault NAV</div>
-              <div class="big" id="vaultNav">$99,900.00</div>
-              <div class="s">USDG · net of 10 bps swap fee</div>
+        <div class="view active" id="viewDashboard" data-view="dashboard">
+          <section class="hero" id="portfolio">
+            <div>
+              <div class="kicker" id="heroKicker">Quarterly rebalance · QAOA optimal basket · cardinality 3 / 5</div>
+              <h1 id="heroTitle">Three assets, chosen<br />by a <em>quantum</em> optimiser.</h1>
+              <p id="heroCopy">A depth-2 QAOA run on Qiskit Aer SamplerV2 selects a cardinality-constrained Stock Token basket. Run the optimiser to refresh weights, metrics, and on-chain commitments.</p>
             </div>
-            <div class="nb">
-              <div class="lbl">Shares outstanding</div>
-              <div class="big">100,000<sup>qRBL</sup></div>
-              <div class="mini">
-                <div><span class="lbl">Exp. return</span><b id="heroReturn">—</b></div>
-                <div><span class="lbl">Sharpe</span><b id="heroSharpe">—</b></div>
+            <div class="nav-block">
+              <div class="nb">
+                <div class="lbl">Vault NAV</div>
+                <div class="big" id="vaultNav">$99,900.00</div>
+                <div class="s" id="vaultNavNote">USDG · live oracle NAV</div>
+              </div>
+              <div class="nb">
+                <div class="lbl">Shares outstanding</div>
+                <div class="big" id="sharesOutstanding">100,000<sup>qRBL</sup></div>
+                <div class="mini">
+                  <div><span class="lbl">Exp. return</span><b id="heroReturn">—</b></div>
+                  <div><span class="lbl">Sharpe</span><b id="heroSharpe">—</b></div>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section class="card controls" id="research" aria-labelledby="controlsTitle">
-          <div class="ch">
-            <h2 id="controlsTitle">QAOA research</h2>
-            <span>STOCK TOKENS · RISK · CARDINALITY · SLIPPAGE</span>
-          </div>
-          <div class="controls-body">
-            <fieldset class="token-grid" id="tokenGrid">
-              <legend class="lbl">Stock Tokens</legend>
-            </fieldset>
-            <div class="sliders">
-              <label class="field">
-                <span>Risk aversion <strong id="riskValue">2.5</strong></span>
-                <input id="riskAversion" type="range" min="0.5" max="6" step="0.1" value="2.5" />
-              </label>
-              <label class="field">
-                <span>Max cardinality <strong id="cardinalityValue">3</strong></span>
-                <input id="cardinality" type="range" min="1" max="5" step="1" value="3" />
-              </label>
-              <label class="field">
-                <span>Max weight <strong id="weightValue">4000 bps</strong></span>
-                <input id="maxWeight" type="range" min="2000" max="7000" step="100" value="4000" />
-              </label>
-              <label class="field">
-                <span>Slippage bound <strong id="slippageValue">50 bps</strong></span>
-                <input id="slippage" type="range" min="10" max="100" step="5" value="50" />
-              </label>
-            </div>
-          </div>
-          <p class="hint" id="controlHint">Select at least two names. Cardinality cannot exceed the selected basket.</p>
-        </section>
-
-        <section class="middle" id="allocation">
-          <div class="card">
+          <section class="card vault-panel" id="vault" aria-labelledby="vaultTitle">
             <div class="ch">
-              <h2>Target allocation</h2>
-              <span>FIG. 01</span>
+              <h2 id="vaultTitle">Vault &amp; wallet</h2>
+              <span>DEPOSIT USDG · MINT qRBL · CHAIN 46630</span>
             </div>
-            <div class="donutwrap">
-              <svg id="donut" width="230" height="230" viewBox="0 0 230 230" role="img" aria-label="Allocation donut chart"></svg>
-              <div class="legend" id="legend"></div>
+            <p class="wallet-hint" id="walletHint">Connect a wallet on Robinhood Chain Testnet to deposit USDG or redeem qRBL shares. Vault totals below are read live from chain 46630.</p>
+            <div class="vault-stats">
+              <div><span class="lbl">Total assets</span><b id="statNav">—</b></div>
+              <div><span class="lbl">Total supply</span><b id="statSupply">—</b></div>
+              <div><span class="lbl">Share price</span><b id="statPrice">—</b></div>
+              <div><span class="lbl">Idle USDG</span><b id="statIdle">—</b></div>
+              <div><span class="lbl">Your USDG</span><b id="userUsdg">Connect wallet</b></div>
+              <div><span class="lbl">Your qRBL</span><b id="userShares">Connect wallet</b></div>
+              <div><span class="lbl">Position value</span><b id="userValue">Connect wallet</b></div>
+              <div><span class="lbl">USDG allowance</span><b id="userAllowance">—</b></div>
             </div>
-            <div class="dfoot">
-              <div><span class="lbl">Volatility</span><b id="donutVol">—</b></div>
-              <div><span class="lbl">Risk aversion</span><b id="donutRisk">2.5</b></div>
-              <div><span class="lbl">Max weight</span><b id="donutMaxWeight">40%</b></div>
+            <p class="hint" id="idleNote">Idle USDG liquidity is checked before withdraw and redeem.</p>
+            <div class="vault-actions">
+              <form class="vault-form" id="depositForm" onsubmit="return false;">
+                <h3>Deposit USDG</h3>
+                <p>Approve the vault, then deposit. USDG uses 6 decimals; qRBL shares use 18. Shares mint to the connected wallet.</p>
+                <label class="amount-field">
+                  <span>Amount (USDG)</span>
+                  <span class="amount-row">
+                    <input id="depositAmount" inputmode="decimal" placeholder="0.00" />
+                    <button class="ghost" id="maxDeposit" type="button">Max</button>
+                  </span>
+                </label>
+                <div class="action-row">
+                  <button class="btn" id="approveDeposit" type="button" disabled>Approve &amp; Deposit</button>
+                  <button class="ghost" id="depositUsdg" type="button" disabled>Deposit</button>
+                </div>
+              </form>
+              <form class="vault-form" id="withdrawForm" onsubmit="return false;">
+                <h3>Withdraw / redeem</h3>
+                <p><code>withdraw</code> and <code>redeem</code> pay idle USDG. After a rebalance, use <code>redeemInKind</code> to receive a pro-rata slice of USDG and Stock Tokens.</p>
+                <label class="amount-field">
+                  <span>Withdraw USDG</span>
+                  <span class="amount-row">
+                    <input id="withdrawAmount" inputmode="decimal" placeholder="0.00" />
+                    <button class="ghost" id="maxWithdraw" type="button">Max</button>
+                  </span>
+                </label>
+                <div class="action-row">
+                  <button class="btn" id="withdrawUsdg" type="button" disabled>Withdraw USDG</button>
+                </div>
+                <label class="amount-field">
+                  <span>Shares (qRBL, 18 decimals)</span>
+                  <span class="amount-row">
+                    <input id="redeemAmount" inputmode="decimal" placeholder="0.00" />
+                    <button class="ghost" id="maxRedeem" type="button">Max</button>
+                  </span>
+                </label>
+                <div class="action-row">
+                  <button class="ghost" id="redeemShares" type="button" disabled>Redeem USDG</button>
+                  <button class="btn" id="redeemInKind" type="button" disabled>Redeem In-Kind</button>
+                </div>
+              </form>
             </div>
-          </div>
-          <div class="card ledger-card">
+            <p class="tx-status hidden" id="txStatus" role="status"></p>
+          </section>
+
+          <section class="card controls" id="research" aria-labelledby="controlsTitle">
             <div class="ch">
-              <h2>Allocation ledger</h2>
-              <span>TARGET WEIGHTS · BASIS POINTS · HOLDINGS</span>
+              <h2 id="controlsTitle">QAOA research</h2>
+              <span>STOCK TOKENS · RISK · CARDINALITY · SLIPPAGE</span>
             </div>
-            <p class="ledger-hint">Each row lists weight, tokens, value, and status.</p>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Asset</th>
-                    <th>Weight</th>
-                    <th>Target</th>
-                    <th>Tokens</th>
-                    <th>Value (USDG)</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="ledgerBody"></tbody>
-                <tfoot>
-                  <tr>
-                    <td id="ledgerTotalLabel">Total · 5 assets</td>
-                    <td id="ledgerTotalWeight" data-label="Weight">—</td>
-                    <td id="ledgerTotalBps" data-label="Target">—</td>
-                    <td data-label="Tokens">—</td>
-                    <td id="ledgerTotalValue" data-label="Value">—</td>
-                    <td id="ledgerTotalSelected" data-label="Status">0 selected</td>
-                  </tr>
-                </tfoot>
-              </table>
+            <div class="controls-body">
+              <fieldset class="token-grid" id="tokenGrid">
+                <legend class="lbl">Stock Tokens</legend>
+              </fieldset>
+              <div class="sliders">
+                <label class="field">
+                  <span>Risk aversion <strong id="riskValue">2.5</strong></span>
+                  <input id="riskAversion" type="range" min="0.5" max="6" step="0.1" value="2.5" />
+                </label>
+                <label class="field">
+                  <span>Max cardinality <strong id="cardinalityValue">3</strong></span>
+                  <input id="cardinality" type="range" min="1" max="5" step="1" value="3" />
+                </label>
+                <label class="field">
+                  <span>Max weight <strong id="weightValue">4000 bps</strong></span>
+                  <input id="maxWeight" type="range" min="2000" max="7000" step="100" value="4000" />
+                </label>
+                <label class="field">
+                  <span>Slippage bound <strong id="slippageValue">50 bps</strong></span>
+                  <input id="slippage" type="range" min="10" max="100" step="5" value="50" />
+                </label>
+              </div>
             </div>
-          </div>
-        </section>
+            <p class="hint" id="controlHint">Select at least two names. Cardinality cannot exceed the selected basket.</p>
+          </section>
 
-        <section class="bottom">
-          <div class="metrics" id="metrics">
-            <div class="m"><span class="lbl">Expected return</span><b data-metric="return">—</b></div>
-            <div class="m"><span class="lbl">Volatility</span><b data-metric="vol">—</b></div>
-            <div class="m"><span class="lbl">Sharpe ratio</span><b data-metric="sharpe">—</b></div>
-            <div class="m"><span class="lbl">Risk aversion</span><b data-metric="risk">2.5</b></div>
-            <div class="m"><span class="lbl">Max weight</span><b data-metric="maxWeight">40%</b></div>
-            <div class="m"><span class="lbl">Slippage cap</span><b data-metric="slippage">50 bps</b></div>
-          </div>
-          <div class="guards" id="guardrails">
-            <div class="gh">
-              <h2>Guardrails</h2>
-              <b id="guardSummary">Awaiting run</b>
+          <section class="middle" id="allocation">
+            <div class="card">
+              <div class="ch">
+                <h2>Target allocation</h2>
+                <span>FIG. 01</span>
+              </div>
+              <div class="donutwrap">
+                <svg id="donut" width="230" height="230" viewBox="0 0 230 230" role="img" aria-label="Allocation donut chart"></svg>
+                <div class="legend" id="legend"></div>
+              </div>
+              <div class="dfoot">
+                <div><span class="lbl">Volatility</span><b id="donutVol">—</b></div>
+                <div><span class="lbl">Risk aversion</span><b id="donutRisk">2.5</b></div>
+                <div><span class="lbl">Max weight</span><b id="donutMaxWeight">40%</b></div>
+              </div>
             </div>
-            <p class="guard-detail" id="networkDetail">Robinhood Chain Testnet · chain ID 46630 · gas ETH</p>
-            <div class="gl" id="guardrailList"></div>
-          </div>
-        </section>
-
-        <section class="card contracts" id="ledger" aria-labelledby="contractsTitle">
-          <div class="ch">
-            <h2 id="contractsTitle">Testnet contracts</h2>
-            <span>BLOCKSCOUT · CHAIN 46630</span>
-          </div>
-          <div class="contract-grid" id="contractGrid"></div>
-        </section>
-
-        <section class="card hashes-card" aria-labelledby="hashTitle">
-          <div class="ch">
-            <h2 id="hashTitle">On-chain commitments</h2>
-            <span>KECCAK256 · REBALANCED</span>
-          </div>
-          <dl class="hashes">
-            <div>
-              <dt>quboHash</dt>
-              <dd id="quboHash">—</dd>
+            <div class="card ledger-card">
+              <div class="ch">
+                <h2>Allocation ledger</h2>
+                <span>TARGET WEIGHTS · BASIS POINTS · HOLDINGS</span>
+              </div>
+              <p class="ledger-hint">Each row lists weight, tokens, value, and status.</p>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Asset</th>
+                      <th>Weight</th>
+                      <th>Target</th>
+                      <th>Tokens</th>
+                      <th>Value (USDG)</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ledgerBody"></tbody>
+                  <tfoot>
+                    <tr>
+                      <td id="ledgerTotalLabel">Total · 5 assets</td>
+                      <td id="ledgerTotalWeight" data-label="Weight">—</td>
+                      <td id="ledgerTotalBps" data-label="Target">—</td>
+                      <td data-label="Tokens">—</td>
+                      <td id="ledgerTotalValue" data-label="Value">—</td>
+                      <td id="ledgerTotalSelected" data-label="Status">0 selected</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
-            <div>
-              <dt>qaoaRunHash</dt>
-              <dd id="qaoaHash">—</dd>
-            </div>
-          </dl>
-        </section>
+          </section>
 
-        <section class="card payload-card" aria-labelledby="payloadTitle">
-          <details id="payloadDetails">
-            <summary class="ch split">
+          <section class="bottom">
+            <div class="metrics" id="metrics">
+              <div class="m"><span class="lbl">Expected return</span><b data-metric="return">—</b></div>
+              <div class="m"><span class="lbl">Volatility</span><b data-metric="vol">—</b></div>
+              <div class="m"><span class="lbl">Sharpe ratio</span><b data-metric="sharpe">—</b></div>
+              <div class="m"><span class="lbl">Risk aversion</span><b data-metric="risk">2.5</b></div>
+              <div class="m"><span class="lbl">Max weight</span><b data-metric="maxWeight">40%</b></div>
+              <div class="m"><span class="lbl">Slippage cap</span><b data-metric="slippage">50 bps</b></div>
+            </div>
+            <div class="guards" id="guardrails">
+              <div class="gh">
+                <h2>Guardrails</h2>
+                <b id="guardSummary">Awaiting run</b>
+              </div>
+              <p class="guard-detail" id="networkDetail">Robinhood Chain Testnet · chain ID 46630 · gas ETH</p>
+              <div class="gl" id="guardrailList"></div>
+            </div>
+          </section>
+
+          <section class="card contracts" id="ledger" aria-labelledby="contractsTitle">
+            <div class="ch">
+              <h2 id="contractsTitle">Testnet contracts</h2>
+              <span>BLOCKSCOUT · CHAIN 46630</span>
+            </div>
+            <div class="contract-grid" id="contractGrid"></div>
+          </section>
+
+          <section class="card hashes-card" aria-labelledby="hashTitle">
+            <div class="ch">
+              <h2 id="hashTitle">On-chain commitments</h2>
+              <span>KECCAK256 · REBALANCED</span>
+            </div>
+            <dl class="hashes">
               <div>
-                <h2 id="payloadTitle">rebalance(...) payload</h2>
-                <p class="payload-sub">Ready for QuantumRebalancerVault on chain 46630.</p>
+                <dt>quboHash</dt>
+                <dd id="quboHash">—</dd>
               </div>
-              <button class="ghost" id="copyPayload" type="button" disabled>Copy JSON</button>
-            </summary>
-            <pre id="payloadView">{}</pre>
-          </details>
-        </section>
+              <div>
+                <dt>qaoaRunHash</dt>
+                <dd id="qaoaHash">—</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="card payload-card" aria-labelledby="payloadTitle">
+            <details id="payloadDetails">
+              <summary class="ch split">
+                <div>
+                  <h2 id="payloadTitle">rebalance(...) payload</h2>
+                  <p class="payload-sub">Ready for QuantumRebalancerVault on chain 46630.</p>
+                </div>
+                <button class="ghost" id="copyPayload" type="button" disabled>Copy JSON</button>
+              </summary>
+              <pre id="payloadView">{}</pre>
+            </details>
+          </section>
+
+          <div class="run-strip">
+            <span>quboHash <b id="footerQubo">—</b></span>
+            <span>qaoaRunHash <b id="footerQaoa">—</b></span>
+            <span>Solver <b id="footerSolver">Awaiting QAOA run</b></span>
+            <span class="r">Rebalance tx <a id="footerTx" href="https://explorer.testnet.chain.robinhood.com/tx/0x965024cf963b59a46e157e369dbedd954236253bedf635d678b9b52a4d535e63" target="_blank" rel="noopener noreferrer"><b>0x965024cf…535e63</b></a></span>
+          </div>
+        </div>
+
+        <article class="view editorial" id="viewHow" data-view="how" hidden>
+          <header class="page-hero">
+            <div class="kicker">Protocol lifecycle</div>
+            <h1>How the vault turns a <em>quantum</em> run into shares.</h1>
+            <p>Depositors supply USDG. An off-chain QAOA optimiser selects a cardinality-constrained Stock Token basket. A keeper submits the target on-chain. Guardrails decide whether the vault may trade. Profit and loss accrue in the qRBL share price.</p>
+          </header>
+
+          <section class="card" id="lifecycle">
+            <div class="ch">
+              <h2>Four steps</h2>
+              <span>DEPOSIT · OPTIMISE · REBALANCE · REDEEM</span>
+            </div>
+            <ol class="steps">
+              <li>
+                <span class="step-no">01</span>
+                <div>
+                  <h3>Deposit USDG, receive qRBL</h3>
+                  <p>A depositor approves Mock USDG and calls <code>deposit(assets, receiver)</code>. The vault pulls 6-decimal USDG, mints 18-decimal qRBL shares with the ERC-4626-style conversion <code>previewDeposit</code>, and emits <code>Deposit</code>. Share price starts from vault NAV: <code>totalAssets() / totalSupply()</code>.</p>
+                </div>
+              </li>
+              <li>
+                <span class="step-no">02</span>
+                <div>
+                  <h3>QAOA selects the basket off-chain</h3>
+                  <p>The optimiser builds a Markowitz cardinality-constrained QUBO, solves it with QAOA on Qiskit Aer, then computes continuous weights on the selected support. Weights are clipped to <code>maxWeightBps</code> and packed as basis points. The run commits <code>quboHash</code> over market inputs and QUBO coefficients, and <code>qaoaRunHash</code> over the discrete selection and weights.</p>
+                </div>
+              </li>
+              <li>
+                <span class="step-no">03</span>
+                <div>
+                  <h3>Keeper submits rebalance</h3>
+                  <p>Only the keeper or owner may call <code>rebalance(...)</code>. <code>QuantumRebalancerVault</code> checks deadline, basket order, max weight, cardinality, slippage, cooldown, and oracle staleness, then swaps through <code>ISwapAdapter</code>. A successful run emits <code>Rebalanced</code> with both commitment hashes.</p>
+                </div>
+              </li>
+              <li>
+                <span class="step-no">04</span>
+                <div>
+                  <h3>Share price carries the result</h3>
+                  <p>After swaps, NAV changes while share supply stays constant until the next deposit or redeem. Holders realise value with <code>withdraw</code> / <code>redeem</code> when idle USDG is available, or with <code>redeemInKind</code> to take a pro-rata slice of USDG and every basket Stock Token.</p>
+                </div>
+              </li>
+            </ol>
+          </section>
+
+          <section class="card" id="flow">
+            <div class="ch">
+              <h2>Flow</h2>
+              <span>FIG. 02 · END TO END</span>
+            </div>
+            <div class="flow-wrap">
+              <ol class="flow-stack">
+                <li><span class="step-no">STEP 01</span><b>Deposit USDG</b><small>Mint qRBL shares</small></li>
+                <li><span class="step-no">STEP 02</span><b>QAOA basket</b><small>quboHash · qaoaRunHash</small></li>
+                <li class="invert"><span class="step-no">STEP 03</span><b>Keeper rebalance</b><small>Guardrails · ISwapAdapter</small></li>
+                <li><span class="step-no">STEP 04</span><b>Redeem shares</b><small>USDG or in-kind basket</small></li>
+              </ol>
+              <svg class="flow-diagram" viewBox="0 0 920 220" role="img" aria-label="Deposit, QAOA, keeper rebalance, and redeem flow">
+                <rect x="8" y="48" width="196" height="124" fill="#fff" stroke="#16140F"/>
+                <text x="106" y="84" text-anchor="middle" font-family="DM Mono, monospace" font-size="11" fill="#D9381E" letter-spacing="1.6">STEP 01</text>
+                <text x="106" y="114" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="22" fill="#16140F">Deposit USDG</text>
+                <text x="106" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#55514A">Mint qRBL shares</text>
+                <path d="M204 110 H236" stroke="#16140F" marker-end="url(#arrow)"/>
+                <rect x="240" y="48" width="196" height="124" fill="#fff" stroke="#16140F"/>
+                <text x="338" y="84" text-anchor="middle" font-family="DM Mono, monospace" font-size="11" fill="#D9381E" letter-spacing="1.6">STEP 02</text>
+                <text x="338" y="114" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="22" fill="#16140F">QAOA basket</text>
+                <text x="338" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#55514A">quboHash · qaoaRunHash</text>
+                <path d="M436 110 H468" stroke="#16140F" marker-end="url(#arrow)"/>
+                <rect x="472" y="48" width="196" height="124" fill="#16140F"/>
+                <text x="570" y="84" text-anchor="middle" font-family="DM Mono, monospace" font-size="11" fill="#E8B4A8" letter-spacing="1.6">STEP 03</text>
+                <text x="570" y="114" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="22" fill="#F7F5F0">Keeper rebalance</text>
+                <text x="570" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#B7B1A6">Guardrails · ISwapAdapter</text>
+                <path d="M668 110 H700" stroke="#16140F" marker-end="url(#arrow)"/>
+                <rect x="704" y="48" width="208" height="124" fill="#fff" stroke="#16140F"/>
+                <text x="808" y="84" text-anchor="middle" font-family="DM Mono, monospace" font-size="11" fill="#D9381E" letter-spacing="1.6">STEP 04</text>
+                <text x="808" y="114" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="22" fill="#16140F">Redeem shares</text>
+                <text x="808" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#55514A">USDG or in-kind basket</text>
+                <defs>
+                  <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                    <path d="M0 0 L8 4 L0 8 Z" fill="#16140F"/>
+                  </marker>
+                </defs>
+              </svg>
+            </div>
+          </section>
+
+          <section class="card" id="faq">
+            <div class="ch">
+              <h2>FAQ</h2>
+              <span>FEES · GUARDRAILS · NETWORKS · KEEPER</span>
+            </div>
+            <dl class="faq">
+              <div>
+                <dt>What fees apply?</dt>
+                <dd>The testnet <code>MockSwapAdapter</code> charges 10 bps on inventory swaps. Deposit and redeem do not take a vault fee. Production adapters may add venue fees; keepers should size swaps so post-trade NAV stays inside <code>maxSlippageBps</code>.</dd>
+              </div>
+              <div>
+                <dt>Which guardrails bind a rebalance?</dt>
+                <dd>Owner-set <code>Guardrails</code>: <code>maxWeightBps</code> (4000 on the live testnet vault), <code>maxCardinality</code> (3), <code>maxSlippageBps</code> (100), <code>rebalanceToleranceBps</code> (75), <code>maxPriceStaleness</code> (3 days, covering 24/5 Stock Token feeds), and optional <code>minRebalanceInterval</code>.</dd>
+              </div>
+              <div>
+                <dt>How do testnet and mainnet differ?</dt>
+                <dd>Testnet chain ID 46630 uses the verified mock vault, mock USDG, mock oracle, and mock adapter listed in Docs. Mainnet chain ID 4663 uses canonical Stock Tokens and USDG at <code>0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168</code>. This dashboard writes to the verified testnet vault.</dd>
+              </div>
+              <div>
+                <dt>Why does a keeper submit rebalances?</dt>
+                <dd><code>rebalance</code> is restricted to the keeper or owner. Depositors never post QAOA calldata. The keeper plans swaps against live balances, attaches the commitment hashes, and broadcasts. Anyone can audit <code>Rebalanced</code> on Blockscout.</dd>
+              </div>
+              <div>
+                <dt>When should I redeem in-kind?</dt>
+                <dd>After a rebalance most NAV sits in Stock Tokens, so idle USDG can be near zero. <code>withdraw</code> and <code>redeem</code> then revert with insufficient quote liquidity. <code>redeemInKind</code> burns shares and returns a pro-rata slice of every vault asset.</dd>
+              </div>
+            </dl>
+          </section>
+        </article>
+
+        <article class="view docs-layout" id="viewDocs" data-view="docs" hidden>
+          <aside class="docs-nav" aria-label="Documentation">
+            <div class="lbl">On this page</div>
+            <a href="/docs#architecture">Architecture</a>
+            <a href="/docs#networks">Networks</a>
+            <a href="/docs#registry">Contract registry</a>
+            <a href="/docs#api">Contract API</a>
+            <a href="/docs#guardrails-ref">Guardrails</a>
+            <a href="/docs#optimizer-cli">Optimizer &amp; keeper</a>
+            <a href="/docs#mainnet">Mainnet checklist</a>
+          </aside>
+          <div class="docs-body">
+            <header class="page-hero">
+              <div class="kicker">Developer reference</div>
+              <h1>Protocol <em>documentation</em>.</h1>
+              <p>Roles, addresses, ABI notes, and the local commands used to reproduce a QAOA run and submit it to <code>QuantumRebalancerVault</code>.</p>
+            </header>
+
+            <section class="card docs-section" id="architecture">
+              <div class="ch"><h2>Architecture</h2><span>ROLES</span></div>
+              <div class="docs-copy">
+                <p>Price history feeds <code>optimizer/qaoa_optimizer.py</code>. The keeper posts the resulting weights to the vault. The vault holds USDG plus the Stock Token basket, prices NAV through <code>IPriceOracle</code>, and trades through <code>ISwapAdapter</code>.</p>
+                <ul>
+                  <li><b>Owner</b> administers the basket, oracle, adapter, keeper, and guardrails.</li>
+                  <li><b>Keeper</b> (or owner) submits <code>rebalance</code> with target weights, swaps, a deadline, and commitment hashes.</li>
+                  <li><b>Depositors</b> supply USDG, receive qRBL, and exit through withdraw, redeem, or redeem in-kind.</li>
+                </ul>
+                <p>USDG is the 6-decimal quote token. Stock Tokens and qRBL use 18 decimals. <code>totalAssets()</code> is the oracle NAV of idle USDG plus every basket holding.</p>
+              </div>
+            </section>
+
+            <section class="card docs-section" id="networks">
+              <div class="ch"><h2>Networks</h2><span>ETH GAS</span></div>
+              <div class="table-wrap">
+                <table class="docs-table">
+                  <thead>
+                    <tr><th>Network</th><th>Chain ID</th><th>RPC</th><th>Explorer</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Robinhood Chain Testnet</td>
+                      <td>46630 · 0xb626</td>
+                      <td class="mono">https://rpc.testnet.chain.robinhood.com</td>
+                      <td><a href="https://explorer.testnet.chain.robinhood.com" target="_blank" rel="noopener noreferrer">explorer.testnet.chain.robinhood.com</a></td>
+                    </tr>
+                    <tr>
+                      <td>Robinhood Chain Mainnet</td>
+                      <td>4663 · 0x1237</td>
+                      <td class="mono">https://rpc.mainnet.chain.robinhood.com</td>
+                      <td><a href="https://robinhoodchain.blockscout.com" target="_blank" rel="noopener noreferrer">robinhoodchain.blockscout.com</a></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card docs-section" id="registry">
+              <div class="ch"><h2>Contract registry</h2><span>VERIFY BEFORE USE</span></div>
+              <div class="docs-copy">
+                <p>Live verified Testnet 46630 deployments used as dashboard defaults:</p>
+              </div>
+              <div class="table-wrap">
+                <table class="docs-table">
+                  <thead>
+                    <tr><th>Contract</th><th>Address</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>QuantumRebalancerVault</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0x2366888aB3f8c04F910c8477C9b52C1ADdD30390" target="_blank" rel="noopener noreferrer">0x2366888aB3f8c04F910c8477C9b52C1ADdD30390</a></td></tr>
+                    <tr><td>Mock USDG (6 decimals)</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0xbC7768288fD7FDf8234116fE8F160B32AD146b63" target="_blank" rel="noopener noreferrer">0xbC7768288fD7FDf8234116fE8F160B32AD146b63</a></td></tr>
+                    <tr><td>MockPriceOracle</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0x364928Ed5af46183CF2A2b12e867029691EE88C9" target="_blank" rel="noopener noreferrer">0x364928Ed5af46183CF2A2b12e867029691EE88C9</a></td></tr>
+                    <tr><td>MockSwapAdapter</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0x0224780f6868cd3c32481Cf2de404d5922d2780c" target="_blank" rel="noopener noreferrer">0x0224780f6868cd3c32481Cf2de404d5922d2780c</a></td></tr>
+                    <tr><td>NVDA</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0xd01099f43A1120A5fd0aE8f436A2099E38231A09" target="_blank" rel="noopener noreferrer">0xd01099f43A1120A5fd0aE8f436A2099E38231A09</a></td></tr>
+                    <tr><td>AAPL</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0x998E39fa050EA0FbdDD22E8402BB4ddb73Ac9fE1" target="_blank" rel="noopener noreferrer">0x998E39fa050EA0FbdDD22E8402BB4ddb73Ac9fE1</a></td></tr>
+                    <tr><td>MSFT</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0x29aEe827c53736B15ba2d49b027c860800Ab82b7" target="_blank" rel="noopener noreferrer">0x29aEe827c53736B15ba2d49b027c860800Ab82b7</a></td></tr>
+                    <tr><td>GOOGL</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0x4906664B178C375bf175D00534D4A940f147E4ed" target="_blank" rel="noopener noreferrer">0x4906664B178C375bf175D00534D4A940f147E4ed</a></td></tr>
+                    <tr><td>SPY</td><td><a class="mono" href="https://explorer.testnet.chain.robinhood.com/address/0x270D5077de8FD1eA8907F193918043732b48eCF7" target="_blank" rel="noopener noreferrer">0x270D5077de8FD1eA8907F193918043732b48eCF7</a></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="docs-copy">
+                <p>Canonical mainnet token addresses from the README. Re-verify on <a href="https://docs.robinhood.com/chain/contracts/" target="_blank" rel="noopener noreferrer">Robinhood Chain token contracts</a> before production use. A mainnet vault address is not part of the verified testnet registry.</p>
+              </div>
+              <div class="table-wrap">
+                <table class="docs-table">
+                  <thead>
+                    <tr><th>Mainnet asset</th><th>Address</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>USDG</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" target="_blank" rel="noopener noreferrer">0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168</a></td></tr>
+                    <tr><td>NVDA</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC" target="_blank" rel="noopener noreferrer">0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC</a></td></tr>
+                    <tr><td>AAPL</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9" target="_blank" rel="noopener noreferrer">0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9</a></td></tr>
+                    <tr><td>MSFT</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0xe93237C50D904957Cf27E7B1133b510C669c2e74" target="_blank" rel="noopener noreferrer">0xe93237C50D904957Cf27E7B1133b510C669c2e74</a></td></tr>
+                    <tr><td>GOOGL</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3" target="_blank" rel="noopener noreferrer">0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3</a></td></tr>
+                    <tr><td>SPY</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x117cc2133c37B721F49dE2A7a74833232B3B4C0C" target="_blank" rel="noopener noreferrer">0x117cc2133c37B721F49dE2A7a74833232B3B4C0C</a></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card docs-section" id="api">
+              <div class="ch"><h2>Smart contract API</h2><span>ERC-4626-STYLE</span></div>
+              <div class="docs-copy">
+                <p>qRBL <code>decimals()</code> is 18. USDG uses 6. Virtual shares equal <code>10^(18 − quoteDecimals)</code>.</p>
+                <ul>
+                  <li><code>deposit(uint256 assets, address receiver)</code> — pull USDG, mint shares, emit <code>Deposit</code>.</li>
+                  <li><code>withdraw(uint256 assets, address receiver, address owner)</code> — burn shares, pay idle USDG.</li>
+                  <li><code>redeem(uint256 shares, address receiver, address owner)</code> — burn shares for the previewed USDG amount.</li>
+                  <li><code>redeemInKind(uint256 shares, address receiver, address owner)</code> — burn shares, return pro-rata USDG and basket tokens.</li>
+                  <li><code>rebalance(address[] tokens, uint16[] targetWeightsBps, bytes32 quboHash, bytes32 qaoaRunHash, uint256 deadline, uint16 maxSlippageBps, SwapOrder[] swaps)</code> — keeper-only target execution.</li>
+                  <li>Views: <code>totalAssets</code>, <code>convertToShares</code>, <code>convertToAssets</code>, <code>previewDeposit</code>, <code>previewRedeem</code>, <code>maxWithdraw</code>, <code>maxRedeem</code>, <code>basket</code>.</li>
+                </ul>
+                <p><code>maxWithdraw</code> is limited by idle USDG. If quote liquidity is short, use <code>redeemInKind</code>.</p>
+              </div>
+            </section>
+
+            <section class="card docs-section" id="guardrails-ref">
+              <div class="ch"><h2>Guardrails</h2><span>OWNER CONFIGURABLE</span></div>
+              <div class="table-wrap">
+                <table class="docs-table">
+                  <thead>
+                    <tr><th>Parameter</th><th>Live testnet</th><th>Role</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><code>maxWeightBps</code></td><td>4000</td><td>Cap on any single Stock Token target weight</td></tr>
+                    <tr><td><code>maxCardinality</code></td><td>3</td><td>Maximum names with a non-zero target</td></tr>
+                    <tr><td><code>maxSlippageBps</code></td><td>100</td><td>Ceiling on keeper NAV slippage</td></tr>
+                    <tr><td><code>rebalanceToleranceBps</code></td><td>75</td><td>Allowed gap between target and realised weights</td></tr>
+                    <tr><td><code>maxPriceStaleness</code></td><td>259200</td><td>Oracle freshness window (3 days)</td></tr>
+                    <tr><td><code>minRebalanceInterval</code></td><td>0</td><td>Optional cooldown between keeper submissions</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card docs-section" id="optimizer-cli">
+              <div class="ch"><h2>Optimizer &amp; keeper</h2><span>LOCAL CLI</span></div>
+              <div class="docs-copy">
+                <p>Install and run the Qiskit optimiser:</p>
+                <pre>git submodule update --init --recursive
+python3 -m venv optimizer/.venv
+optimizer/.venv/bin/pip install -r optimizer/requirements.txt
+cp .env.example .env
+
+cd optimizer
+.venv/bin/pytest -q
+.venv/bin/python qaoa_optimizer.py --out payload.json</pre>
+                <p>Useful flags:</p>
+                <pre>.venv/bin/python qaoa_optimizer.py \
+  --cardinality 3 \
+  --max-weight-bps 4000 \
+  --risk-aversion 2.5 \
+  --reps 2 \
+  --shots 1024 \
+  --seed 7 \
+  --data sample_data/sample_prices.csv \
+  --out payload.json</pre>
+                <p>Submit a rebalance after the payload is written:</p>
+                <pre>optimizer/.venv/bin/python optimizer/keeper.py \
+  --payload optimizer/payload.json \
+  --vault "$VAULT_ADDRESS" \
+  --rpc "$RH_TESTNET_RPC" \
+  --plan-swaps
+
+optimizer/.venv/bin/python optimizer/keeper.py \
+  --payload optimizer/payload.json \
+  --vault "$VAULT_ADDRESS" \
+  --rpc "$RH_TESTNET_RPC" \
+  --plan-swaps \
+  --broadcast</pre>
+                <p>Serve this dashboard:</p>
+                <pre>optimizer/.venv/bin/python web/server.py --host 127.0.0.1 --port 43123</pre>
+              </div>
+            </section>
+
+            <section class="card docs-section" id="mainnet">
+              <div class="ch"><h2>Moving to mainnet</h2><span>CHECKLIST</span></div>
+              <div class="docs-copy">
+                <ol>
+                  <li>Replace <code>MockSwapAdapter</code> with a production <code>ISwapAdapter</code> for the venue you use (Uniswap, RFQ, or propAMM).</li>
+                  <li>Transfer vault ownership to a multisig. Keep a dedicated keeper address.</li>
+                  <li>Deploy or attach <code>ChainlinkPriceOracle</code> and set Stock Token feeds. Feeds already include the ERC-8056 corporate-action multiplier.</li>
+                  <li>Set <code>QUOTE_TOKEN</code> to canonical USDG and list verified mainnet Stock Tokens.</li>
+                  <li>Size swaps with fee-aware quotes so post-trade NAV respects <code>maxSlippageBps</code>.</li>
+                  <li>Re-verify every address on Blockscout and Robinhood Chain Docs before broadcasting.</li>
+                </ol>
+              </div>
+            </section>
+          </div>
+        </article>
       </main>
 
-      <footer>
-        <span>quboHash <b id="footerQubo">—</b></span>
-        <span>qaoaRunHash <b id="footerQaoa">—</b></span>
-        <span>Solver <b id="footerSolver">Awaiting QAOA run</b></span>
-        <span class="r">Rebalance tx <a id="footerTx" href="https://explorer.testnet.chain.robinhood.com/tx/0x965024cf963b59a46e157e369dbedd954236253bedf635d678b9b52a4d535e63" target="_blank" rel="noopener noreferrer"><b>0x965024cf…535e63</b></a></span>
+      <footer class="site-footer">
+        <div class="footer-brand">
+          <span class="mono-mark" aria-hidden="true">Q</span>
+          <div>
+            <b>Quantum Rebalancer</b>
+            <p>Keeper-driven qRBL vault for Robinhood Chain Stock Tokens. Off-chain QAOA selects the basket; on-chain guardrails enforce the trade.</p>
+          </div>
+        </div>
+        <div>
+          <div class="lbl">Protocol</div>
+          <a href="/" data-route="dashboard">Dashboard</a>
+          <a href="/how-it-works" data-route="how">How It Works</a>
+          <a href="/docs" data-route="docs">Docs</a>
+        </div>
+        <div>
+          <div class="lbl">Network</div>
+          <a href="https://github.com/Quantumrobinhood/quantum-rh-rebalancer" target="_blank" rel="noopener noreferrer">GitHub repository</a>
+          <a href="https://explorer.testnet.chain.robinhood.com" target="_blank" rel="noopener noreferrer">Testnet explorer</a>
+          <a href="https://robinhoodchain.blockscout.com" target="_blank" rel="noopener noreferrer">Mainnet Blockscout</a>
+          <a href="https://docs.robinhood.com/chain/" target="_blank" rel="noopener noreferrer">Robinhood Chain Docs</a>
+        </div>
+        <div class="footer-note">
+          <div class="lbl">Disclaimer</div>
+          <p>Testnet software for education and research. Mock USDG, mock oracles, and mock adapters are not production assets. Nothing here is an offer, solicitation, or investment advice. Verify every address and transaction on the explorer before signing.</p>
+        </div>
       </footer>
     </div>
-    <script src="./app.js"></script>
+    <script src="/wallet.js"></script>
+    <script src="/app.js"></script>
   </body>
 </html>
