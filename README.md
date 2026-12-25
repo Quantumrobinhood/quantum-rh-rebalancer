@@ -163,6 +163,8 @@ optimizer/.venv/bin/python web/server.py --host 127.0.0.1 --port 43123
 
 Open `http://127.0.0.1:43123`. Use the sliders to set risk aversion, cardinality, max weight, and slippage, then choose Stock Tokens (`NVDA`, `AAPL`, `MSFT`, `GOOGL`, `SPY`) and tap **Run QAOA Rebalance**. The page shows the allocation donut and ledger, expected return / volatility / Sharpe-style metrics, `quboHash` / `qaoaRunHash`, vault guardrail checks, Blockscout links for the verified testnet contracts, and the `rebalance(...)` payload for chain `46630`.
 
+The same server also serves **How It Works** at `/how-it-works` and **Docs** at `/docs`. Connect an EVM wallet on Robinhood Chain Testnet (`46630`) to read live vault NAV, USDG and qRBL balances, and to deposit, withdraw, redeem, or redeem in-kind. Without a wallet the dashboard still loads read-only testnet vault metrics.
+
 Verified Robinhood Chain Testnet deployments:
 
 | Contract | Address |

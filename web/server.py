@@ -23,9 +23,31 @@ if str(OPTIMIZER_ROOT) not in sys.path:
 
 TESTNET_RPC = "https://rpc.testnet.chain.robinhood.com"
 TESTNET_CHAIN_ID = 46630
+TESTNET_EXPLORER = "https://explorer.testnet.chain.robinhood.com"
+MAINNET_CHAIN_ID = 4663
 MAX_BODY_BYTES = 16_384
 VAULT_MAX_SLIPPAGE_BPS = 100
 VAULT_MAX_STALENESS_SECONDS = 3 * 24 * 60 * 60
+QUOTE_DECIMALS = 6
+SHARE_DECIMALS = 18
+SPA_ROUTES = {
+    "/",
+    "/index.html",
+    "/dashboard",
+    "/dashboard/",
+    "/how-it-works",
+    "/how-it-works/",
+    "/docs",
+    "/docs/",
+}
+
+# keccak256 selectors for vault / ERC-20 reads used by the dashboard.
+SELECTOR_TOTAL_ASSETS = "0x01e1d114"
+SELECTOR_TOTAL_SUPPLY = "0x18160ddd"
+SELECTOR_CONVERT_TO_ASSETS = "0x07a2d13a"
+SELECTOR_BALANCE_OF = "0x70a08231"
+SELECTOR_QUOTE_DECIMALS = "0x3fd1e2bd"
+SELECTOR_LAST_REBALANCE_AT = "0x2cea13f9"
 
 ALLOWED_TICKERS = ("NVDA", "AAPL", "MSFT", "GOOG", "GOOGL", "SPY")
 # Verified Robinhood Chain Testnet deployments (chain ID 46630).
@@ -62,8 +84,12 @@ def health_payload() -> dict[str, Any]:
         "qiskit": qiskit,
         "chainId": TESTNET_CHAIN_ID,
         "rpc": TESTNET_RPC,
-        "explorer": "https://explorer.testnet.chain.robinhood.com",
+        "explorer": TESTNET_EXPLORER,
         "contracts": TESTNET_ADDRESSES,
+        "pages": ["/", "/how-it-works", "/docs"],
+        "quoteDecimals": QUOTE_DECIMALS,
+        "shareDecimals": SHARE_DECIMALS,
+        "mainnetChainId": MAINNET_CHAIN_ID,
     }
 
 
@@ -213,6 +239,76 @@ def guardrail_report(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
     return {"ok": all(item["ok"] for item in checks), "checks": checks}
 
 
+def _pad_address(address: str) -> str:
+    return address.lower().replace("0x", "").zfill(64)
+
+
+def _eth_call(to: str, data: str) -> str:
+    result = _rpc("eth_call", [{"to": to, "data": data}, "latest"])
+    if not isinstance(result, str) or not result.startswith("0x"):
+        raise RuntimeError(f"invalid eth_call result for {to}")
+    return result
+
+
+def _uint_call(to: str, data: str) -> int:
+    raw = _eth_call(to, data)
+    if raw in ("0x", "0x0"):
+        return 0
+    return int(raw, 16)
+
+
+def vault_payload() -> dict[str, Any]:
+    vault = TESTNET_ADDRESSES["VAULT"]
+    usdg = TESTNET_ADDRESSES["USDG"]
+    try:
+        total_assets = _uint_call(vault, SELECTOR_TOTAL_ASSETS)
+        total_supply = _uint_call(vault, SELECTOR_TOTAL_SUPPLY)
+        quote_decimals = _uint_call(vault, SELECTOR_QUOTE_DECIMALS) or QUOTE_DECIMALS
+        idle_usdg = _uint_call(usdg, SELECTOR_BALANCE_OF + _pad_address(vault))
+        last_rebalance_at = _uint_call(vault, SELECTOR_LAST_REBALANCE_AT)
+        share_unit = 10**SHARE_DECIMALS
+        share_price_quote = _uint_call(
+            vault, SELECTOR_CONVERT_TO_ASSETS + hex(share_unit)[2:].zfill(64)
+        )
+        block_number = int(_rpc("eth_blockNumber"), 16)
+        quote_scale = 10**quote_decimals
+        share_scale = 10**SHARE_DECIMALS
+        return {
+            "ok": True,
+            "chainId": TESTNET_CHAIN_ID,
+            "network": "Robinhood Chain Testnet",
+            "rpc": TESTNET_RPC,
+            "explorer": TESTNET_EXPLORER,
+            "blockNumber": block_number,
+            "vault": vault,
+            "quoteToken": usdg,
+            "quoteDecimals": quote_decimals,
+            "shareDecimals": SHARE_DECIMALS,
+            "totalAssets": str(total_assets),
+            "totalSupply": str(total_supply),
+            "idleUsdg": str(idle_usdg),
+            "sharePriceQuote": str(share_price_quote),
+            "totalAssetsFormatted": total_assets / quote_scale,
+            "totalSupplyFormatted": total_supply / share_scale,
+            "idleUsdgFormatted": idle_usdg / quote_scale,
+            "sharePriceFormatted": share_price_quote / quote_scale,
+            "lastRebalanceAt": last_rebalance_at,
+        }
+    except (urllib.error.URLError, TimeoutError, RuntimeError, ValueError) as exc:
+        return {
+            "ok": False,
+            "chainId": TESTNET_CHAIN_ID,
+            "network": "Robinhood Chain Testnet",
+            "rpc": TESTNET_RPC,
+            "explorer": TESTNET_EXPLORER,
+            "vault": vault,
+            "quoteToken": usdg,
+            "quoteDecimals": QUOTE_DECIMALS,
+            "shareDecimals": SHARE_DECIMALS,
+            "error": str(exc),
+        }
+
+
 def optimize_payload(body: dict[str, Any]) -> dict[str, Any]:
     from quantum_rebalancer.pipeline import run_optimizer
 
@@ -253,6 +349,16 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _serve_index(self) -> None:
+        index = WEB_ROOT / "index.html"
+        data = index.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
         if path == "/api/health":
@@ -261,8 +367,14 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         if path == "/api/network":
             self._send_json(200, network_payload())
             return
+        if path == "/api/vault":
+            self._send_json(200, vault_payload())
+            return
         if path.startswith("/api/"):
             self._send_json(404, {"ok": False, "error": "unknown endpoint"})
+            return
+        if path in SPA_ROUTES:
+            self._serve_index()
             return
         super().do_GET()
 

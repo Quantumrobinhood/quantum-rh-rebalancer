@@ -1,5 +1,5 @@
 const EXPLORER = "https://explorer.testnet.chain.robinhood.com";
-const VAULT_NAV = 99900;
+let VAULT_NAV = 99900;
 const REBALANCE_TX = "0x965024cf963b59a46e157e369dbedd954236253bedf635d678b9b52a4d535e63";
 
 const CONTRACTS = [
@@ -203,7 +203,7 @@ async function refreshStatus() {
     state.backendAvailable = false;
     setPill(els.backendPill, "Static · QAOA API unavailable", "warn");
     els.modeBanner.textContent = "The live Qiskit endpoint is not reachable. The dashboard will use a labeled classical fallback on sample data.";
-    els.modeBanner.classList.remove("hidden");
+    if ((document.body.dataset.view || "dashboard") === "dashboard") els.modeBanner.classList.remove("hidden");
   }
 
   try {
@@ -224,6 +224,16 @@ async function refreshStatus() {
   }
 
   if (!state.lastPayload) renderGuardrails([]);
+}
+
+function applyLiveVault(stats) {
+  if (!stats || !stats.ok) return;
+  const nav = Number(stats.totalAssetsFormatted);
+  if (Number.isFinite(nav) && nav > 0) {
+    VAULT_NAV = nav;
+    if (state.lastPayload) renderLedger(allocationRows(state.lastPayload));
+    else renderLedger(allocationRows(null));
+  }
 }
 
 async function fetchTestnetDirect() {
@@ -493,7 +503,7 @@ function renderResult(payload) {
 
   if (payload.mode !== "local-qaoa") {
     els.modeBanner.textContent = "Running in static/classical fallback mode. Start web/server.py to execute the real Qiskit QAOA optimizer and produce commitment hashes.";
-    els.modeBanner.classList.remove("hidden");
+    if ((document.body.dataset.view || "dashboard") === "dashboard") els.modeBanner.classList.remove("hidden");
   } else {
     els.modeBanner.classList.add("hidden");
   }
@@ -525,14 +535,65 @@ async function runRebalance() {
   }
 }
 
-function bindNav() {
-  const links = [...document.querySelectorAll(".nav a")];
-  const setActive = (id) => {
-    links.forEach((link) => link.classList.toggle("on", link.getAttribute("href") === `#${id}`));
-  };
-  links.forEach((link) => {
-    link.addEventListener("click", () => setActive(link.getAttribute("href").slice(1)));
+function currentRoute() {
+  const path = (location.pathname || "/").replace(/\/+$/, "") || "/";
+  if (path.endsWith("/how-it-works") || location.hash === "#how-it-works") return "how";
+  if (path.endsWith("/docs") || location.hash === "#docs") return "docs";
+  return "dashboard";
+}
+
+function routePath(route) {
+  if (route === "how") return "/how-it-works";
+  if (route === "docs") return "/docs";
+  return "/";
+}
+
+function applyRoute(route, { push = false, hash = "" } = {}) {
+  const view = route === "how" || route === "docs" ? route : "dashboard";
+  document.querySelectorAll(".view").forEach((node) => {
+    const active = node.dataset.view === view;
+    node.classList.toggle("active", active);
+    node.hidden = !active;
   });
+  document.querySelectorAll("[data-route]").forEach((link) => {
+    link.classList.toggle("on", link.dataset.route === view);
+  });
+  document.body.dataset.view = view;
+  if (els.runButton) els.runButton.classList.toggle("hidden", view !== "dashboard");
+  if (els.modeBanner && view !== "dashboard") els.modeBanner.classList.add("hidden");
+  if (els.modeBanner && view === "dashboard" && state.lastPayload && state.lastPayload.mode !== "local-qaoa") {
+    els.modeBanner.classList.remove("hidden");
+  }
+  const titles = {
+    dashboard: "Quantum Rebalancer",
+    how: "How It Works · Quantum Rebalancer",
+    docs: "Docs · Quantum Rebalancer",
+  };
+  document.title = titles[view];
+  const next = `${routePath(view)}${hash || ""}`;
+  if (push && `${location.pathname}${location.hash}` !== next) {
+    history.pushState({ route: view }, "", next);
+  }
+  if (hash) {
+    const target = document.querySelector(hash);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (push) {
+    window.scrollTo(0, 0);
+  }
+}
+
+function bindNav() {
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[data-route], a[href^='/docs#'], a[href^='/how-it-works#']");
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const url = new URL(link.href, location.origin);
+    if (url.origin !== location.origin) return;
+    event.preventDefault();
+    const route = url.pathname.includes("how-it-works") ? "how" : url.pathname.includes("/docs") ? "docs" : "dashboard";
+    applyRoute(route, { push: true, hash: url.hash });
+  });
+  window.addEventListener("popstate", () => applyRoute(currentRoute(), { hash: location.hash }));
+  applyRoute(currentRoute(), { hash: location.hash });
 }
 
 els.riskAversion.addEventListener("input", syncControls);
@@ -554,6 +615,7 @@ renderTokens();
 syncControls();
 renderIdle();
 bindNav();
+window.addEventListener("vault:update", (event) => applyLiveVault(event.detail));
 refreshStatus().then(() => {
   if (!state.lastPayload) runRebalance();
 });
