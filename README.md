@@ -155,13 +155,29 @@ Mainnet uses the same script with `--rpc-url robinhood_mainnet`. Set `PRICE_ORAC
 
 ## Run the web dashboard
 
-The dashboard lives in `web/`. Locally it serves the UI and a Python API that runs the real Qiskit QAOA optimizer:
+The dashboard lives in `web/` and uses a Swiss Institutional Light layout: warm paper background, editorial serif headings, allocation donut, and a holdings ledger. Locally it serves the UI and a Python API that runs the real Qiskit QAOA optimizer:
 
 ```bash
 optimizer/.venv/bin/python web/server.py --host 127.0.0.1 --port 43123
 ```
 
-Open `http://127.0.0.1:43123`. Use the sliders to set risk aversion, cardinality, max weight, and slippage, then choose Stock Tokens and tap **Run QAOA Rebalance**. The page shows allocation charts, expected return / volatility / Sharpe-style metrics, `quboHash` / `qaoaRunHash`, vault guardrail checks, and the `rebalance(...)` payload for chain `46630`.
+Open `http://127.0.0.1:43123`. Use the sliders to set risk aversion, cardinality, max weight, and slippage, then choose Stock Tokens (`NVDA`, `AAPL`, `MSFT`, `GOOGL`, `SPY`) and tap **Run QAOA Rebalance**. The page shows the allocation donut and ledger, expected return / volatility / Sharpe-style metrics, `quboHash` / `qaoaRunHash`, vault guardrail checks, Blockscout links for the verified testnet contracts, and the `rebalance(...)` payload for chain `46630`.
+
+Verified Robinhood Chain Testnet deployments:
+
+| Contract | Address |
+| --- | --- |
+| `QuantumRebalancerVault` | `0x2366888aB3f8c04F910c8477C9b52C1ADdD30390` |
+| Mock USDG | `0xbC7768288fD7FDf8234116fE8F160B32AD146b63` |
+| `MockPriceOracle` | `0x364928Ed5af46183CF2A2b12e867029691EE88C9` |
+| `MockSwapAdapter` | `0x0224780f6868cd3c32481Cf2de404d5922d2780c` |
+| NVDA | `0xd01099f43A1120A5fd0aE8f436A2099E38231A09` |
+| AAPL | `0x998E39fa050EA0FbdDD22E8402BB4ddb73Ac9fE1` |
+| MSFT | `0x29aEe827c53736B15ba2d49b027c860800Ab82b7` |
+| GOOGL | `0x4906664B178C375bf175D00534D4A940f147E4ed` |
+| SPY | `0x270D5077de8FD1eA8907F193918043732b48eCF7` |
+
+Latest confirmed rebalance: [`0x965024cf…535e63`](https://explorer.testnet.chain.robinhood.com/tx/0x965024cf963b59a46e157e369dbedd954236253bedf635d678b9b52a4d535e63).
 
 If the Python API is unavailable, the UI reports static mode and falls back to a labeled classical allocation on the same sample data.
 
