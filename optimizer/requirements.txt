@@ -1,0 +1,8 @@
+qiskit>=1.4,<3
+qiskit-aer>=0.15
+numpy>=1.26
+scipy>=1.11
+web3>=6
+eth-hash[pycryptodome]>=0.7
+pytest>=8
+python-dotenv>=1.0

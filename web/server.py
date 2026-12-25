@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Local dashboard server: static UI plus the real Qiskit QAOA optimizer API."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import threading
+import traceback
+import urllib.error
+import urllib.request
+from http.server import HTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+WEB_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = WEB_ROOT.parent
+OPTIMIZER_ROOT = REPO_ROOT / "optimizer"
+if str(OPTIMIZER_ROOT) not in sys.path:
+    sys.path.insert(0, str(OPTIMIZER_ROOT))
+
+TESTNET_RPC = "https://rpc.testnet.chain.robinhood.com"
+TESTNET_CHAIN_ID = 46630
+MAX_BODY_BYTES = 16_384
+VAULT_MAX_SLIPPAGE_BPS = 100
+VAULT_MAX_STALENESS_SECONDS = 3 * 24 * 60 * 60
+
+ALLOWED_TICKERS = ("NVDA", "AAPL", "MSFT", "GOOG", "GOOGL", "SPY")
+# Qiskit's native accelerator is not reliable across concurrent request threads.
+OPTIMIZE_LOCK = threading.Lock()
+
+
+def _qiskit_status() -> dict[str, Any]:
+    try:
+        import qiskit
+
+        return {"available": True, "version": getattr(qiskit, "__version__", "unknown")}
+    except Exception as exc:  # pragma: no cover - environment dependent
+        return {"available": False, "error": str(exc)}
+
+
+def health_payload() -> dict[str, Any]:
+    qiskit = _qiskit_status()
+    return {
+        "ok": True,
+        "mode": "local-qaoa" if qiskit["available"] else "degraded",
+        "qiskit": qiskit,
+        "chainId": TESTNET_CHAIN_ID,
+        "rpc": TESTNET_RPC,
+    }
+
+
+def _rpc(method: str, params: list[Any] | None = None) -> Any:
+    payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or []}).encode()
+    request = urllib.request.Request(
+        TESTNET_RPC,
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": "quantum-rebalancer-dashboard/0.1"},
+    )
+    with urllib.request.urlopen(request, timeout=12) as response:
+        body = json.loads(response.read().decode())
+    if "error" in body:
+        raise RuntimeError(body["error"])
+    return body["result"]
+
+
+def network_payload() -> dict[str, Any]:
+    try:
+        chain_hex = _rpc("eth_chainId")
+        block_hex = _rpc("eth_blockNumber")
+        chain_id = int(chain_hex, 16)
+        return {
+            "ok": chain_id == TESTNET_CHAIN_ID,
+            "chainId": chain_id,
+            "expectedChainId": TESTNET_CHAIN_ID,
+            "blockNumber": int(block_hex, 16),
+            "rpc": TESTNET_RPC,
+            "gasToken": "ETH",
+            "network": "Robinhood Chain Testnet",
+        }
+    except (urllib.error.URLError, TimeoutError, RuntimeError, ValueError) as exc:
+        return {
+            "ok": False,
+            "chainId": None,
+            "expectedChainId": TESTNET_CHAIN_ID,
+            "blockNumber": None,
+            "rpc": TESTNET_RPC,
+            "gasToken": "ETH",
+            "network": "Robinhood Chain Testnet",
+            "error": str(exc),
+        }
+
+
+def _clamp_int(value: Any, name: str, lo: int, hi: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if number < lo or number > hi:
+        raise ValueError(f"{name} must be between {lo} and {hi}")
+    return number
+
+
+def _clamp_float(value: Any, name: str, lo: float, hi: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a number") from exc
+    if number < lo or number > hi:
+        raise ValueError(f"{name} must be between {lo} and {hi}")
+    return number
+
+
+def parse_optimize_request(body: dict[str, Any]) -> dict[str, Any]:
+    tickers = body.get("tickers") or ["NVDA", "AAPL", "MSFT", "GOOG", "SPY"]
+    if not isinstance(tickers, list) or not tickers:
+        raise ValueError("tickers must be a non-empty list")
+    cleaned = []
+    for ticker in tickers:
+        if not isinstance(ticker, str):
+            raise ValueError("tickers must be strings")
+        symbol = ticker.strip().upper()
+        if symbol not in ALLOWED_TICKERS:
+            raise ValueError(f"unsupported ticker: {ticker}")
+        cleaned.append(symbol)
+    if len(set(cleaned)) != len(cleaned):
+        raise ValueError("tickers must be unique")
+    if len(cleaned) < 2:
+        raise ValueError("select at least two Stock Tokens")
+
+    cardinality = _clamp_int(body.get("cardinality", 3), "cardinality", 1, len(cleaned))
+    max_weight_bps = _clamp_int(body.get("maxWeightBps", 4000), "maxWeightBps", 1000, 10_000)
+    if cardinality * max_weight_bps < 10_000:
+        raise ValueError("max weight cap cannot fund a fully invested portfolio at this cardinality")
+
+    return {
+        "tickers": cleaned,
+        "cardinality": cardinality,
+        "max_weight_bps": max_weight_bps,
+        "risk_aversion": _clamp_float(body.get("riskAversion", 2.5), "riskAversion", 0.1, 10.0),
+        "max_slippage_bps": _clamp_int(body.get("maxSlippageBps", 50), "maxSlippageBps", 1, VAULT_MAX_SLIPPAGE_BPS),
+        "reps": _clamp_int(body.get("reps", 1), "reps", 1, 2),
+        "shots": _clamp_int(body.get("shots", 512), "shots", 128, 1024),
+        "seed": _clamp_int(body.get("seed", 7), "seed", 0, 1_000_000),
+        "maxiter": _clamp_int(body.get("maxiter", 16), "maxiter", 4, 40),
+    }
+
+
+def guardrail_report(payload: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+    weights = payload["rebalance"]["targetWeightsBps"]
+    selected = payload["optimizer"]["selected"]
+    checks = [
+        {
+            "id": "maxWeight",
+            "label": "Max weight per asset",
+            "ok": max(weights) <= request["max_weight_bps"],
+            "detail": f"peak {max(weights)} bps / cap {request['max_weight_bps']} bps",
+        },
+        {
+            "id": "maxCardinality",
+            "label": "Max cardinality",
+            "ok": len(selected) <= request["cardinality"],
+            "detail": f"{len(selected)} active / cap {request['cardinality']}",
+        },
+        {
+            "id": "weightsSum",
+            "label": "Fully invested weights",
+            "ok": sum(weights) == 10_000,
+            "detail": f"sum {sum(weights)} bps",
+        },
+        {
+            "id": "slippage",
+            "label": "Slippage bound",
+            "ok": payload["rebalance"]["maxSlippageBps"] <= VAULT_MAX_SLIPPAGE_BPS,
+            "detail": f"{payload['rebalance']['maxSlippageBps']} bps / vault max {VAULT_MAX_SLIPPAGE_BPS} bps",
+        },
+        {
+            "id": "staleness",
+            "label": "Price staleness bound",
+            "ok": True,
+            "detail": f"vault default {VAULT_MAX_STALENESS_SECONDS} seconds (3 days, covers 24/5 feeds)",
+        },
+        {
+            "id": "deadline",
+            "label": "Submission deadline",
+            "ok": payload["rebalance"]["deadline"] > 0,
+            "detail": f"unix {payload['rebalance']['deadline']}",
+        },
+        {
+            "id": "chain",
+            "label": "Target chain",
+            "ok": payload["chainId"] == TESTNET_CHAIN_ID,
+            "detail": f"payload chainId {payload['chainId']}",
+        },
+    ]
+    return {"ok": all(item["ok"] for item in checks), "checks": checks}
+
+
+def optimize_payload(body: dict[str, Any]) -> dict[str, Any]:
+    from quantum_rebalancer.pipeline import run_optimizer
+
+    request = parse_optimize_request(body)
+    with OPTIMIZE_LOCK:
+        result = run_optimizer(
+            tickers=request["tickers"],
+            cardinality=request["cardinality"],
+            max_weight_bps=request["max_weight_bps"],
+            risk_aversion=request["risk_aversion"],
+            reps=request["reps"],
+            shots=request["shots"],
+            seed=request["seed"],
+            maxiter=request["maxiter"],
+            chain_id=TESTNET_CHAIN_ID,
+            max_slippage_bps=request["max_slippage_bps"],
+        )
+    result["mode"] = "local-qaoa"
+    result["guardrails"] = guardrail_report(result, request)
+    result["network"] = network_payload()
+    return result
+
+
+class DashboardHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(WEB_ROOT), **kwargs)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        sys.stderr.write("%s - %s\n" % (self.address_string(), format % args))
+
+    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        raw = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path
+        if path == "/api/health":
+            self._send_json(200, health_payload())
+            return
+        if path == "/api/network":
+            self._send_json(200, network_payload())
+            return
+        if path.startswith("/api/"):
+            self._send_json(404, {"ok": False, "error": "unknown endpoint"})
+            return
+        super().do_GET()
+
+    def do_POST(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path
+        if path != "/api/optimize":
+            self._send_json(404, {"ok": False, "error": "unknown endpoint"})
+            return
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        if length <= 0 or length > MAX_BODY_BYTES:
+            self._send_json(400, {"ok": False, "error": "invalid request body"})
+            return
+        try:
+            body = json.loads(self.rfile.read(length).decode())
+            if not isinstance(body, dict):
+                raise ValueError("JSON object required")
+            self._send_json(200, optimize_payload(body))
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_json(500, {"ok": False, "error": f"optimizer failed: {exc}"})
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=43123)
+    args = parser.parse_args()
+    # Single-threaded: Qiskit native code has crashed when invoked from new request threads.
+    server = HTTPServer((args.host, args.port), DashboardHandler)
+    print(f"Quantum rebalancer dashboard on http://{args.host}:{args.port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

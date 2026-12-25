@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b10" />
+    <title>Quantum Rebalancer</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23070b10'/><circle cx='16' cy='16' r='8' fill='none' stroke='%233ee0b0' stroke-width='3'/></svg>" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Robinhood Chain · 46630</p>
+          <h1>Quantum Rebalancer</h1>
+        </div>
+        <div class="status-pills" id="statusPills">
+          <span class="pill" id="backendPill">Checking optimizer…</span>
+          <span class="pill" id="networkPill">Checking testnet…</span>
+        </div>
+      </header>
+
+      <p class="banner hidden" id="modeBanner"></p>
+
+      <main class="layout">
+        <section class="card controls" aria-labelledby="controlsTitle">
+          <div class="card-head">
+            <h2 id="controlsTitle">QAOA controls</h2>
+            <p>Sample moments for the Robinhood Chain Stock Token basket.</p>
+          </div>
+
+          <fieldset class="token-grid" id="tokenGrid">
+            <legend>Stock Tokens</legend>
+          </fieldset>
+
+          <label class="field">
+            <span>Risk aversion <strong id="riskValue">2.5</strong></span>
+            <input id="riskAversion" type="range" min="0.5" max="6" step="0.1" value="2.5" />
+          </label>
+
+          <label class="field">
+            <span>Max cardinality <strong id="cardinalityValue">3</strong></span>
+            <input id="cardinality" type="range" min="1" max="5" step="1" value="3" />
+          </label>
+
+          <label class="field">
+            <span>Max weight <strong id="weightValue">4000 bps</strong></span>
+            <input id="maxWeight" type="range" min="2000" max="7000" step="100" value="4000" />
+          </label>
+
+          <label class="field">
+            <span>Slippage bound <strong id="slippageValue">50 bps</strong></span>
+            <input id="slippage" type="range" min="10" max="100" step="5" value="50" />
+          </label>
+
+          <button class="run" id="runButton" type="button">Run QAOA Rebalance</button>
+          <p class="hint" id="controlHint">Select at least two names. Cardinality cannot exceed the selected basket.</p>
+        </section>
+
+        <section class="card results" aria-labelledby="resultsTitle">
+          <div class="card-head">
+            <h2 id="resultsTitle">Target allocation</h2>
+            <p id="resultSubtitle">Run the optimizer to produce vault-ready weights.</p>
+          </div>
+
+          <div class="viz">
+            <svg id="donut" viewBox="0 0 120 120" role="img" aria-label="Allocation donut chart"></svg>
+            <div class="bars" id="bars"></div>
+          </div>
+
+          <div class="metrics" id="metrics">
+            <article><span>Expected return</span><strong>—</strong></article>
+            <article><span>Volatility</span><strong>—</strong></article>
+            <article><span>Sharpe-style</span><strong>—</strong></article>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="hashTitle">
+          <div class="card-head">
+            <h2 id="hashTitle">On-chain commitments</h2>
+            <p>Deterministic keccak256 hashes recorded by <code>Rebalanced</code>.</p>
+          </div>
+          <dl class="hashes">
+            <div>
+              <dt>quboHash</dt>
+              <dd id="quboHash">—</dd>
+            </div>
+            <div>
+              <dt>qaoaRunHash</dt>
+              <dd id="qaoaHash">—</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="card" aria-labelledby="guardTitle">
+          <div class="card-head">
+            <h2 id="guardTitle">Testnet guardrails</h2>
+            <p id="networkDetail">Robinhood Chain Testnet · chain ID 46630 · gas ETH</p>
+          </div>
+          <ul class="checks" id="guardrailList">
+            <li>Run a rebalance to evaluate vault guardrails.</li>
+          </ul>
+        </section>
+
+        <section class="card payload-card" aria-labelledby="payloadTitle">
+          <div class="card-head split">
+            <div>
+              <h2 id="payloadTitle">rebalance(...) payload</h2>
+              <p>Ready for <code>QuantumRebalancerVault</code> on chain 46630.</p>
+            </div>
+            <button class="ghost" id="copyPayload" type="button" disabled>Copy JSON</button>
+          </div>
+          <pre id="payloadView">{}</pre>
+        </section>
+      </main>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>

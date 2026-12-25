@@ -1,0 +1,12 @@
+{
+  "name": "quantum-rebalancer-dashboard",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Interactive QAOA dashboard for the Robinhood Chain Quantum Stock Token Rebalancer",
+  "scripts": {
+    "dev": "python3 server.py --host 127.0.0.1 --port 43123",
+    "start": "python3 server.py --host 127.0.0.1 --port 43123",
+    "build": "node -e \"console.log('static dashboard assets are ready')\"",
+    "preview": "python3 server.py --host 127.0.0.1 --port 43123"
+  }
+}
