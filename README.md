@@ -187,6 +187,25 @@ If the Python API is unavailable, the UI reports static mode and falls back to a
 optimizer/.venv/bin/pytest -q web/test_server.py
 ```
 
+## Deploy to Fly.io
+
+The dashboard and live Qiskit Aer QAOA API run together in one container. From the repo root, with [flyctl](https://fly.io/docs/hands-on/install-flyctl/) installed and authenticated:
+
+```bash
+fly launch --no-deploy
+fly deploy
+```
+
+`fly.toml` uses app name `quantum-rh-rebalancer` in region `iad`, listens on internal port `8080`, and health-checks `GET /healthz`. If that app name is taken, pick another during `fly launch` or edit `app` in `fly.toml`.
+
+The production image is `python:3.11-slim`, installs `optimizer/requirements.txt` (including `libgomp1` for Aer), and starts:
+
+```bash
+python web/server.py --host 0.0.0.0 --port ${PORT:-8080}
+```
+
+Machines request 1 GB RAM because Qiskit Aer needs comfortable memory. Idle machines stop (`auto_stop_machines = "stop"`) and start again on the next request.
+
 ## Submit a rebalance
 
 After the optimizer writes `optimizer/payload.json`:

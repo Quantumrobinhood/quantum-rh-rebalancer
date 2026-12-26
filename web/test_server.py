@@ -6,7 +6,7 @@ import json
 import subprocess
 import sys
 import threading
-from http.server import HTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -18,9 +18,14 @@ from server import (  # noqa: E402
     DashboardHandler,
     guardrail_report,
     health_payload,
+    healthz_payload,
     parse_optimize_request,
     vault_payload,
 )
+
+
+def test_healthz_is_cheap_ok():
+    assert healthz_payload() == {"status": "ok"}
 
 
 def test_health_reports_qiskit():
@@ -120,7 +125,7 @@ def _get(url: str) -> tuple[int, str, str]:
 
 
 def test_spa_routes_and_vault_api():
-    server = HTTPServer(("127.0.0.1", 0), DashboardHandler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), DashboardHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -133,6 +138,10 @@ def test_spa_routes_and_vault_api():
             assert "Connect Wallet" in body
             assert "How It Works" in body
             assert "site-footer" in body
+        status, content_type, body = _get(base + "/healthz")
+        assert status == 200
+        assert content_type == "application/json"
+        assert json.loads(body) == {"status": "ok"}
         status, content_type, body = _get(base + "/api/health")
         assert status == 200
         health = json.loads(body)
