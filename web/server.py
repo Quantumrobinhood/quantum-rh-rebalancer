@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import threading
 import traceback
 import urllib.error
 import urllib.request
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -74,6 +75,11 @@ def _qiskit_status() -> dict[str, Any]:
         return {"available": True, "version": getattr(qiskit, "__version__", "unknown")}
     except Exception as exc:  # pragma: no cover - environment dependent
         return {"available": False, "error": str(exc)}
+
+
+def healthz_payload() -> dict[str, str]:
+    """Cheap liveness payload for Fly.io probes. Does not import Qiskit."""
+    return {"status": "ok"}
 
 
 def health_payload() -> dict[str, Any]:
@@ -361,6 +367,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
+        if path == "/healthz":
+            self._send_json(200, healthz_payload())
+            return
         if path == "/api/health":
             self._send_json(200, health_payload())
             return
@@ -399,18 +408,28 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self._send_json(500, {"ok": False, "error": f"optimizer failed: {exc}"})
 
 
+def _default_port() -> int:
+    raw = os.environ.get("PORT")
+    if raw:
+        return int(raw)
+    return 43123
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=43123)
+    parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=_default_port())
     args = parser.parse_args()
-    # Single-threaded: Qiskit native code has crashed when invoked from new request threads.
-    server = HTTPServer((args.host, args.port), DashboardHandler)
+    # Concurrent handlers keep /healthz responsive during QAOA; OPTIMIZE_LOCK serializes Aer.
+    server = ThreadingHTTPServer((args.host, args.port), DashboardHandler)
+    server.daemon_threads = True
     print(f"Quantum rebalancer dashboard on http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down", flush=True)
+    finally:
+        server.server_close()
     return 0
 
 
