@@ -20,6 +20,17 @@
     vault: "",
     usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
   };
+  const APP = {
+    chainId: TESTNET.chainId,
+    chainIdHex: TESTNET.chainIdHex,
+    name: TESTNET.name,
+    short: TESTNET.short,
+    rpc: TESTNET.rpc,
+    explorer: TESTNET.explorer,
+    vault: TESTNET.vault,
+    usdg: TESTNET.usdg,
+    networkId: "testnet",
+  };
   const QUOTE_DECIMALS = 6;
   const SHARE_DECIMALS = 18;
   const SELECTOR = {
@@ -112,9 +123,48 @@
     return `$${formatUnits(value, QUOTE_DECIMALS, 2)}`;
   }
 
+  function applyRuntimeConfig(config) {
+    if (!config || !config.chainId) return;
+    APP.chainId = Number(config.chainId);
+    APP.chainIdHex = config.chainIdHex || APP.chainIdHex;
+    APP.name = config.network || APP.name;
+    APP.short = config.short || APP.short;
+    APP.rpc = config.rpc || APP.rpc;
+    APP.explorer = config.explorer || APP.explorer;
+    APP.vault = (config.contracts && config.contracts.VAULT) || "";
+    APP.usdg = (config.contracts && config.contracts.USDG) || APP.usdg;
+    APP.networkId = config.networkId || APP.networkId;
+    if (APP.chainId === MAINNET.chainId) {
+      MAINNET.vault = APP.vault;
+      MAINNET.usdg = APP.usdg;
+      MAINNET.rpc = APP.rpc;
+      MAINNET.explorer = APP.explorer;
+    } else {
+      TESTNET.vault = APP.vault || TESTNET.vault;
+      TESTNET.usdg = APP.usdg || TESTNET.usdg;
+      TESTNET.rpc = APP.rpc;
+      TESTNET.explorer = APP.explorer;
+    }
+  }
+
+  async function loadRuntimeConfig() {
+    try {
+      const response = await fetch("/api/config");
+      if (!response.ok) return;
+      applyRuntimeConfig(await response.json());
+    } catch {
+      /* keep testnet defaults */
+    }
+  }
+
+  function configuredNetwork() {
+    return APP.chainId === MAINNET.chainId ? MAINNET : TESTNET;
+  }
+
   function activeNetwork() {
     if (wallet.chainId === MAINNET.chainId) return MAINNET;
-    return TESTNET;
+    if (wallet.chainId === TESTNET.chainId) return TESTNET;
+    return configuredNetwork();
   }
 
   function explorerTx(hash) {
@@ -122,7 +172,7 @@
   }
 
   function explorerAddress(address) {
-    return `${TESTNET.explorer}/address/${address}`;
+    return `${configuredNetwork().explorer}/address/${address}`;
   }
 
   async function rpcRequest(rpc, method, params) {
@@ -143,7 +193,7 @@
         params: [{ to, data }, "latest"],
       });
     }
-    return rpcRequest(TESTNET.rpc, "eth_call", [{ to, data }, "latest"]);
+    return rpcRequest(APP.rpc, "eth_call", [{ to, data }, "latest"]);
   }
 
   function rememberProvider(detail) {
@@ -203,13 +253,13 @@
     }
     if (els.networkBadge) {
       if (!connected) {
-        els.networkBadge.textContent = "Read-only · 46630";
+        els.networkBadge.textContent = `Read-only · ${APP.chainId}`;
         els.networkBadge.className = "net-badge";
-      } else if (kind === "testnet") {
-        els.networkBadge.textContent = TESTNET.short;
+      } else if (wallet.chainId === APP.chainId) {
+        els.networkBadge.textContent = APP.short;
         els.networkBadge.className = "net-badge ok";
-      } else if (kind === "mainnet") {
-        els.networkBadge.textContent = MAINNET.short;
+      } else if (kind === "testnet" || kind === "mainnet") {
+        els.networkBadge.textContent = kind === "mainnet" ? MAINNET.short : TESTNET.short;
         els.networkBadge.className = "net-badge warn";
       } else {
         els.networkBadge.textContent = "Wrong Network";
@@ -225,28 +275,42 @@
     if (els.walletHint) {
       if (!preferredProvider()) {
         els.walletHint.textContent =
-          "No EVM wallet detected. Install MetaMask or another EIP-1193 wallet to deposit or withdraw. Live testnet vault metrics still load over RPC.";
+          `No EVM wallet detected. Install MetaMask or another EIP-1193 wallet to deposit or withdraw. Live ${APP.name} vault metrics still load over RPC.`;
       } else if (!connected) {
         els.walletHint.textContent =
-          "Connect a wallet on Robinhood Chain Testnet to deposit USDG or redeem qRBL shares. Vault totals below are read live from chain 46630.";
+          `Connect a wallet on ${APP.name} to deposit USDG or redeem qRBL shares. Vault totals below are read live from chain ${APP.chainId}.`;
       } else if (kind === "wrong") {
         els.walletHint.textContent =
-          "This wallet is not on Robinhood Chain. Switch to Testnet 46630 to use the verified vault, or add Mainnet 4663.";
-      } else if (kind === "mainnet") {
+          `This wallet is not on Robinhood Chain. Switch to ${APP.short} to use the configured vault.`;
+      } else if (wallet.chainId !== APP.chainId) {
         els.walletHint.textContent =
-          "Mainnet 4663 is connected. The verified QuantumRebalancerVault used by this dashboard is on Testnet 46630; switch networks to deposit or withdraw.";
+          `${activeNetwork().name} is connected. This dashboard is configured for ${APP.name}; switch networks to deposit or withdraw.`;
+      } else if (!APP.vault) {
+        els.walletHint.textContent =
+          `${APP.name} is connected, but VAULT_ADDRESS is not set yet. Read-only token data can load after the vault is deployed.`;
       } else {
-        els.walletHint.textContent = `Connected ${wallet.account} on ${TESTNET.name}.`;
+        els.walletHint.textContent = `Connected ${wallet.account} on ${APP.name}.`;
       }
     }
     updateActionState();
   }
 
   function updateActionState() {
-    const ready = Boolean(wallet.account) && wallet.chainId === TESTNET.chainId && !wallet.busy;
+    const ready = Boolean(wallet.account) && wallet.chainId === APP.chainId && Boolean(APP.vault) && !wallet.busy;
     ["approveDeposit", "depositUsdg", "withdrawUsdg", "redeemShares", "redeemInKind"].forEach((id) => {
       if (els[id]) els[id].disabled = !ready;
     });
+  }
+
+  function friendlyVaultError(error) {
+    const text = String(error || "");
+    if (/StalePrice|0x81927929/i.test(text)) {
+      return "Live vault NAV is unavailable because the oracle price is stale.";
+    }
+    if (!text || text.startsWith("{") || /execution reverted/i.test(text)) {
+      return "Could not read live vault metrics.";
+    }
+    return text;
   }
 
   function applyVaultStats(stats) {
@@ -264,7 +328,7 @@
     if (els.vaultNavNote) {
       els.vaultNavNote.textContent = stats?.ok
         ? `Live oracle NAV · share ${price}`
-        : "USDG · waiting for testnet vault";
+        : `USDG · waiting for ${APP.networkId} vault`;
     }
     if (els.statNav) els.statNav.textContent = nav;
     if (els.statSupply) els.statSupply.textContent = stats?.ok ? `${supply} qRBL` : "—";
@@ -272,7 +336,7 @@
     if (els.statIdle) els.statIdle.textContent = idle;
     if (els.idleNote) {
       if (!stats?.ok) {
-        els.idleNote.textContent = stats?.error || "Could not read live vault metrics.";
+        els.idleNote.textContent = friendlyVaultError(stats?.error);
       } else if (BigInt(stats.idleUsdg) < 10000n) {
         els.idleNote.textContent =
           "Idle USDG liquidity is currently too small for a standard withdraw after the latest rebalance. Use Redeem In-Kind to exit with a pro-rata basket slice.";
@@ -295,11 +359,12 @@
 
   async function loadVaultStats() {
     try {
+      if (!APP.vault || !APP.usdg) throw new Error("Vault is not configured");
       const [totalAssets, totalSupply, sharePrice, idle] = await Promise.all([
-        ethCall(TESTNET.vault, SELECTOR.totalAssets),
-        ethCall(TESTNET.vault, SELECTOR.totalSupply),
-        ethCall(TESTNET.vault, SELECTOR.convertToAssets + encodeUint(10n ** 18n)),
-        ethCall(TESTNET.usdg, SELECTOR.balanceOf + encodeAddress(TESTNET.vault)),
+        ethCall(APP.vault, SELECTOR.totalAssets),
+        ethCall(APP.vault, SELECTOR.totalSupply),
+        ethCall(APP.vault, SELECTOR.convertToAssets + encodeUint(10n ** 18n)),
+        ethCall(APP.usdg, SELECTOR.balanceOf + encodeAddress(APP.vault)),
       ]);
       const stats = {
         ok: true,
@@ -333,19 +398,19 @@
   }
 
   async function loadUserStats() {
-    if (!wallet.account || wallet.chainId !== TESTNET.chainId || !wallet.provider) {
+    if (!wallet.account || wallet.chainId !== APP.chainId || !wallet.provider || !APP.vault) {
       applyUserStats(null);
       return;
     }
     const owner = encodeAddress(wallet.account);
     const [usdg, shares, allowance, value] = await Promise.all([
-      ethCall(TESTNET.usdg, SELECTOR.balanceOf + owner, wallet.provider),
-      ethCall(TESTNET.vault, SELECTOR.balanceOf + owner, wallet.provider),
-      ethCall(TESTNET.usdg, SELECTOR.allowance + owner + encodeAddress(TESTNET.vault), wallet.provider),
-      ethCall(TESTNET.vault, SELECTOR.balanceOf + owner, wallet.provider).then(async (raw) => {
+      ethCall(APP.usdg, SELECTOR.balanceOf + owner, wallet.provider),
+      ethCall(APP.vault, SELECTOR.balanceOf + owner, wallet.provider),
+      ethCall(APP.usdg, SELECTOR.allowance + owner + encodeAddress(APP.vault), wallet.provider),
+      ethCall(APP.vault, SELECTOR.balanceOf + owner, wallet.provider).then(async (raw) => {
         const shareBal = decodeUint(raw);
         if (shareBal === 0n) return "0x0";
-        return ethCall(TESTNET.vault, SELECTOR.convertToAssets + encodeUint(shareBal), wallet.provider);
+        return ethCall(APP.vault, SELECTOR.convertToAssets + encodeUint(shareBal), wallet.provider);
       }),
     ]);
     applyUserStats({
@@ -387,7 +452,7 @@
       wallet.chainId = await readChainId(selected);
       bindProviderEvents(selected);
       if (wallet.chainId !== TESTNET.chainId && wallet.chainId !== MAINNET.chainId) {
-        await switchChain(TESTNET);
+        await switchChain(configuredNetwork());
       }
       await refreshAll();
     } catch (error) {
@@ -483,7 +548,8 @@
 
   async function sendTx(to, data, label) {
     if (!wallet.provider || !wallet.account) throw new Error("Connect a wallet first");
-    if (wallet.chainId !== TESTNET.chainId) throw new Error("Switch to Robinhood Chain Testnet first");
+    if (wallet.chainId !== APP.chainId) throw new Error(`Switch to ${APP.name} first`);
+    if (!APP.vault) throw new Error("VAULT_ADDRESS is not configured for this network");
     setTxStatus("pending", `${label} submitted…`);
     const hash = await wallet.provider.request({
       method: "eth_sendTransaction",
@@ -515,8 +581,8 @@
   async function approveIfNeeded(amount) {
     const allowance = wallet.user?.allowance ?? 0n;
     if (allowance >= amount) return;
-    const data = SELECTOR.approve + encodeAddress(TESTNET.vault) + encodeUint(amount);
-    await sendTx(TESTNET.usdg, data, "Approve USDG");
+    const data = SELECTOR.approve + encodeAddress(APP.vault) + encodeUint(amount);
+    await sendTx(APP.usdg, data, "Approve USDG");
   }
 
   async function onApproveDeposit() {
@@ -525,7 +591,7 @@
       if (amount <= 0n) throw new Error("Deposit amount must be greater than zero");
       await approveIfNeeded(amount);
       const data = SELECTOR.deposit + encodeUint(amount) + encodeAddress(wallet.account);
-      await sendTx(TESTNET.vault, data, "Deposit");
+      await sendTx(APP.vault, data, "Deposit");
     });
   }
 
@@ -536,7 +602,7 @@
       const allowance = wallet.user?.allowance ?? 0n;
       if (allowance < amount) throw new Error("Approve USDG before depositing");
       const data = SELECTOR.deposit + encodeUint(amount) + encodeAddress(wallet.account);
-      await sendTx(TESTNET.vault, data, "Deposit");
+      await sendTx(APP.vault, data, "Deposit");
     });
   }
 
@@ -550,7 +616,7 @@
       }
       const data =
         SELECTOR.withdraw + encodeUint(amount) + encodeAddress(wallet.account) + encodeAddress(wallet.account);
-      await sendTx(TESTNET.vault, data, "Withdraw USDG");
+      await sendTx(APP.vault, data, "Withdraw USDG");
     });
   }
 
@@ -560,7 +626,7 @@
       if (shares <= 0n) throw new Error("Redeem amount must be greater than zero");
       const data =
         SELECTOR.redeem + encodeUint(shares) + encodeAddress(wallet.account) + encodeAddress(wallet.account);
-      await sendTx(TESTNET.vault, data, "Redeem USDG");
+      await sendTx(APP.vault, data, "Redeem USDG");
     });
   }
 
@@ -570,7 +636,7 @@
       if (shares <= 0n) throw new Error("Redeem amount must be greater than zero");
       const data =
         SELECTOR.redeemInKind + encodeUint(shares) + encodeAddress(wallet.account) + encodeAddress(wallet.account);
-      await sendTx(TESTNET.vault, data, "Redeem in-kind");
+      await sendTx(APP.vault, data, "Redeem in-kind");
     });
   }
 
@@ -633,7 +699,7 @@
     });
     els.networkBadge?.addEventListener("click", () => {
       if (!wallet.account) return;
-      if (wallet.chainId !== TESTNET.chainId) switchChain(TESTNET).catch((error) => setTxStatus("bad", error.message));
+      if (wallet.chainId !== APP.chainId) switchChain(configuredNetwork()).catch((error) => setTxStatus("bad", error.message));
     });
     els.disconnectWallet?.addEventListener("click", disconnect);
     els.switchTestnet?.addEventListener("click", () => switchChain(TESTNET).catch((error) => setTxStatus("bad", error.message)));
@@ -659,11 +725,12 @@
     });
   }
 
-  function init() {
+  async function init() {
     bindUi();
     window.addEventListener("eip6963:announceProvider", (event) => rememberProvider(event.detail));
     window.dispatchEvent(new Event("eip6963:requestProvider"));
     if (window.ethereum) bindProviderEvents(window.ethereum);
+    await loadRuntimeConfig();
     renderWalletChrome();
     refreshAll();
     setInterval(loadVaultStats, 30000);
@@ -677,7 +744,9 @@
     SELECTOR,
     TESTNET,
     MAINNET,
+    APP,
     explorerAddress,
+    loadRuntimeConfig,
   };
 
   if (document.readyState === "loading") {

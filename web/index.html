@@ -29,7 +29,7 @@
         <div class="header-meta">
           <div class="status-pills" id="statusPills">
             <span class="pill" id="backendPill"><i class="sq"></i>Checking optimizer…</span>
-            <span class="pill" id="networkPill"><i class="sq"></i>Checking testnet…</span>
+            <span class="pill" id="networkPill"><i class="sq"></i>Checking network…</span>
           </div>
           <a class="vault-link mono" id="vaultLink" href="https://explorer.testnet.chain.robinhood.com/address/0x2366888aB3f8c04F910c8477C9b52C1ADdD30390" target="_blank" rel="noopener noreferrer">Vault 0x2366…0390</a>
           <div class="wallet-box" id="walletBox">
@@ -76,9 +76,9 @@
           <section class="card vault-panel" id="vault" aria-labelledby="vaultTitle">
             <div class="ch">
               <h2 id="vaultTitle">Vault &amp; wallet</h2>
-              <span>DEPOSIT USDG · MINT qRBL · CHAIN 46630</span>
+              <span>DEPOSIT USDG · MINT qRBL · TESTNET 46630 · MAINNET 4663</span>
             </div>
-            <p class="wallet-hint" id="walletHint">Connect a wallet on Robinhood Chain Testnet to deposit USDG or redeem qRBL shares. Vault totals below are read live from chain 46630.</p>
+            <p class="wallet-hint" id="walletHint">Connect a wallet on Robinhood Chain Testnet (46630) or Mainnet (4663) to deposit USDG or redeem qRBL shares. Defaults stay on the verified testnet vault until mainnet VAULT_ADDRESS is set.</p>
             <div class="vault-stats">
               <div><span class="lbl">Total assets</span><b id="statNav">—</b></div>
               <div><span class="lbl">Total supply</span><b id="statSupply">—</b></div>
@@ -230,7 +230,7 @@
                 <h2>Guardrails</h2>
                 <b id="guardSummary">Awaiting run</b>
               </div>
-              <p class="guard-detail" id="networkDetail">Robinhood Chain Testnet · chain ID 46630 · gas ETH</p>
+              <p class="guard-detail" id="networkDetail">Robinhood Chain · chain ID 46630 or 4663 · gas ETH</p>
               <div class="gl" id="guardrailList"></div>
             </div>
           </section>
@@ -298,7 +298,7 @@
                 <span class="step-no">01</span>
                 <div>
                   <h3>Deposit USDG, receive qRBL</h3>
-                  <p>A depositor approves Mock USDG and calls <code>deposit(assets, receiver)</code>. The vault pulls 6-decimal USDG, mints 18-decimal qRBL shares with the ERC-4626-style conversion <code>previewDeposit</code>, and emits <code>Deposit</code>. Share price starts from vault NAV: <code>totalAssets() / totalSupply()</code>.</p>
+                  <p>A depositor approves USDG and calls <code>deposit(assets, receiver)</code>. The vault pulls 6-decimal USDG, mints 18-decimal qRBL shares with the ERC-4626-style conversion <code>previewDeposit</code>, and emits <code>Deposit</code>. Share price starts from vault NAV: <code>totalAssets() / totalSupply()</code>. Testnet uses mock USDG; mainnet uses canonical USDG at <code>0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168</code>.</p>
                 </div>
               </li>
               <li>
@@ -312,7 +312,7 @@
                 <span class="step-no">03</span>
                 <div>
                   <h3>Keeper submits rebalance</h3>
-                  <p>Only the keeper or owner may call <code>rebalance(...)</code>. <code>QuantumRebalancerVault</code> checks deadline, basket order, max weight, cardinality, slippage, cooldown, and oracle staleness, then swaps through <code>ISwapAdapter</code>. A successful run emits <code>Rebalanced</code> with both commitment hashes.</p>
+                  <p>Only the keeper or owner may call <code>rebalance(...)</code>. <code>QuantumRebalancerVault</code> checks deadline, basket order, max weight, cardinality, slippage, cooldown, and oracle staleness, then swaps through <code>ISwapAdapter</code>. Testnet demos use <code>MockSwapAdapter</code>. Mainnet uses <code>UniswapV3SwapAdapter</code> against SwapRouter02, with Chainlink Stock Token feeds pricing NAV. A successful run emits <code>Rebalanced</code> with both commitment hashes.</p>
                 </div>
               </li>
               <li>
@@ -374,7 +374,7 @@
             <dl class="faq">
               <div>
                 <dt>What fees apply?</dt>
-                <dd>The testnet <code>MockSwapAdapter</code> charges 10 bps on inventory swaps. Deposit and redeem do not take a vault fee. Production adapters may add venue fees; keepers should size swaps so post-trade NAV stays inside <code>maxSlippageBps</code>.</dd>
+                <dd>The testnet <code>MockSwapAdapter</code> charges 10 bps on inventory swaps. Mainnet <code>UniswapV3SwapAdapter</code> routes USDG ↔ Stock Token swaps through Uniswap V3 pools (NVDA/AAPL/GOOGL/SPY fee 500, MSFT fee 3000). Deposit and redeem do not take a vault fee. Keepers should size swaps so post-trade NAV stays inside <code>maxSlippageBps</code>.</dd>
               </div>
               <div>
                 <dt>Which guardrails bind a rebalance?</dt>
@@ -382,7 +382,7 @@
               </div>
               <div>
                 <dt>How do testnet and mainnet differ?</dt>
-                <dd>Testnet chain ID 46630 uses the verified mock vault, mock USDG, mock oracle, and mock adapter listed in Docs. Mainnet chain ID 4663 uses canonical Stock Tokens and USDG at <code>0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168</code>. This dashboard writes to the verified testnet vault.</dd>
+                <dd>Testnet chain ID 46630 uses the verified mock vault, mock USDG, mock oracle, and mock adapter listed in Docs. Mainnet chain ID 4663 (<code>0x1237</code>) uses canonical Stock Tokens, USDG, Chainlink feeds, and Uniswap V3. The dashboard defaults to the verified testnet vault and switches to mainnet when <code>RH_NETWORK=mainnet</code> and <code>VAULT_ADDRESS</code> are set. RPC is <code>https://rpc.mainnet.chain.robinhood.com</code>; the explorer is <code>https://robinhoodchain.blockscout.com</code>.</dd>
               </div>
               <div>
                 <dt>Why does a keeper submit rebalances?</dt>
@@ -476,7 +476,7 @@
                 </table>
               </div>
               <div class="docs-copy">
-                <p>Canonical mainnet token addresses from the README. Re-verify on <a href="https://docs.robinhood.com/chain/contracts/" target="_blank" rel="noopener noreferrer">Robinhood Chain token contracts</a> before production use. A mainnet vault address is not part of the verified testnet registry.</p>
+                <p>Canonical mainnet token, Chainlink feed, and Uniswap V3 addresses. Re-verify on <a href="https://docs.robinhood.com/chain/contracts/" target="_blank" rel="noopener noreferrer">Robinhood Chain token contracts</a> and <a href="https://robinhoodchain.blockscout.com" target="_blank" rel="noopener noreferrer">Blockscout</a> before production use. Set <code>VAULT_ADDRESS</code> after the mainnet vault is deployed.</p>
               </div>
               <div class="table-wrap">
                 <table class="docs-table">
@@ -490,8 +490,18 @@
                     <tr><td>MSFT</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0xe93237C50D904957Cf27E7B1133b510C669c2e74" target="_blank" rel="noopener noreferrer">0xe93237C50D904957Cf27E7B1133b510C669c2e74</a></td></tr>
                     <tr><td>GOOGL</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3" target="_blank" rel="noopener noreferrer">0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3</a></td></tr>
                     <tr><td>SPY</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x117cc2133c37B721F49dE2A7a74833232B3B4C0C" target="_blank" rel="noopener noreferrer">0x117cc2133c37B721F49dE2A7a74833232B3B4C0C</a></td></tr>
+                    <tr><td>NVDA Chainlink feed</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x379EC4f7C378F34a1B47E4F3cbeBCbAC3E8E9F15" target="_blank" rel="noopener noreferrer">0x379EC4f7C378F34a1B47E4F3cbeBCbAC3E8E9F15</a></td></tr>
+                    <tr><td>AAPL Chainlink feed</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x6B22A786bAa607d76728168703a39Ea9C99f2cD0" target="_blank" rel="noopener noreferrer">0x6B22A786bAa607d76728168703a39Ea9C99f2cD0</a></td></tr>
+                    <tr><td>MSFT Chainlink feed</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x45C3C877C15E6BA2EBB19eA114Ea508d14C1Af2E" target="_blank" rel="noopener noreferrer">0x45C3C877C15E6BA2EBB19eA114Ea508d14C1Af2E</a></td></tr>
+                    <tr><td>GOOGL Chainlink feed</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0xF6f373a037c30F0e5010d854385cA89185AE638b" target="_blank" rel="noopener noreferrer">0xF6f373a037c30F0e5010d854385cA89185AE638b</a></td></tr>
+                    <tr><td>SPY Chainlink feed</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x319724394D3A0e3669269846abE664Cd621f9f6A" target="_blank" rel="noopener noreferrer">0x319724394D3A0e3669269846abE664Cd621f9f6A</a></td></tr>
+                    <tr><td>UniswapV3Factory</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0x1f7d7550B1b028f7571E69A784071F0205FD2EfA" target="_blank" rel="noopener noreferrer">0x1f7d7550B1b028f7571E69A784071F0205FD2EfA</a></td></tr>
+                    <tr><td>SwapRouter02</td><td><a class="mono" href="https://robinhoodchain.blockscout.com/address/0xCaf681a66D020601342297493863E78C959E5cb2" target="_blank" rel="noopener noreferrer">0xCaf681a66D020601342297493863E78C959E5cb2</a></td></tr>
                   </tbody>
                 </table>
+              </div>
+              <div class="docs-copy">
+                <p>Verified mainnet USDG pool fee tiers: NVDA 500, AAPL 500, MSFT 3000, GOOGL 500, SPY 500. Chainlink feeds use 8 decimals and already include the ERC-8056 corporate-action multiplier.</p>
               </div>
             </section>
 
@@ -574,12 +584,12 @@ optimizer/.venv/bin/python optimizer/keeper.py \
               <div class="ch"><h2>Moving to mainnet</h2><span>CHECKLIST</span></div>
               <div class="docs-copy">
                 <ol>
-                  <li>Replace <code>MockSwapAdapter</code> with a production <code>ISwapAdapter</code> for the venue you use (Uniswap, RFQ, or propAMM).</li>
-                  <li>Transfer vault ownership to a multisig. Keep a dedicated keeper address.</li>
-                  <li>Deploy or attach <code>ChainlinkPriceOracle</code> and set Stock Token feeds. Feeds already include the ERC-8056 corporate-action multiplier.</li>
-                  <li>Set <code>QUOTE_TOKEN</code> to canonical USDG and list verified mainnet Stock Tokens.</li>
-                  <li>Size swaps with fee-aware quotes so post-trade NAV respects <code>maxSlippageBps</code>.</li>
-                  <li>Re-verify every address on Blockscout and Robinhood Chain Docs before broadcasting.</li>
+                  <li>Set <code>QUOTE_TOKEN</code> to canonical USDG <code>0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168</code> and leave <code>SWAP_ADAPTER</code> empty so the script deploys <code>UniswapV3SwapAdapter</code> against SwapRouter02 <code>0xCaf681a66D020601342297493863E78C959E5cb2</code>.</li>
+                  <li>Deploy <code>ChainlinkPriceOracle</code> and set the five Stock Token feeds. Feeds already include the ERC-8056 corporate-action multiplier.</li>
+                  <li>Configure USDG pool fee tiers: NVDA/AAPL/GOOGL/SPY <code>500</code>, MSFT <code>3000</code>. Direct single-hop USDG pools are live on Uniswap V3.</li>
+                  <li>Authorize the vault on the adapter, list the five Stock Tokens, and transfer vault ownership to a multisig. Keep a dedicated keeper address.</li>
+                  <li>Point the dashboard at mainnet with <code>RH_NETWORK=mainnet</code>, <code>RPC_URL=https://rpc.mainnet.chain.robinhood.com</code>, and the deployed <code>VAULT_ADDRESS</code>.</li>
+                  <li>Size swaps with fee-aware quotes so post-trade NAV respects <code>maxSlippageBps</code>. Re-verify every address on Blockscout before broadcasting.</li>
                 </ol>
               </div>
             </section>
@@ -610,7 +620,7 @@ optimizer/.venv/bin/python optimizer/keeper.py \
         </div>
         <div class="footer-note">
           <div class="lbl">Disclaimer</div>
-          <p>Testnet software for education and research. Mock USDG, mock oracles, and mock adapters are not production assets. Nothing here is an offer, solicitation, or investment advice. Verify every address and transaction on the explorer before signing.</p>
+          <p>Testnet software for education and research. Mock USDG, mock oracles, and mock adapters are not production assets. Mainnet uses canonical Stock Tokens, Chainlink feeds, and Uniswap V3. Nothing here is an offer, solicitation, or investment advice. Verify every address and transaction on the explorer before signing.</p>
         </div>
       </footer>
     </div>

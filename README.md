@@ -137,6 +137,22 @@ forge script contracts/script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --bro
 
 When `QUOTE_TOKEN` is unset, the script deploys mock USDG, Stock Tokens, a mock oracle, and `MockSwapAdapter`, then lists the five-name basket.
 
+## Deploy to Robinhood Chain Mainnet
+
+1. Fund the deployer with mainnet ETH for gas.
+2. Copy `.env.example` to `.env` and set `PRIVATE_KEY`, `KEEPER_ADDRESS`, and `QUOTE_TOKEN=0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`.
+3. Leave `SWAP_ADAPTER` and `PRICE_ORACLE` empty to deploy `UniswapV3SwapAdapter` (`SWAP_ROUTER=0xCaf681a66D020601342297493863E78C959E5cb2`) and `ChainlinkPriceOracle` with the five verified feeds and USDG pool fee tiers.
+4. Broadcast:
+
+```bash
+set -a && source .env && set +a
+forge script contracts/script/Deploy.s.sol \
+  --rpc-url robinhood_mainnet \
+  --broadcast
+```
+
+The script authorizes the vault on the adapter and lists NVDA, AAPL, MSFT, GOOGL, and SPY in one broadcast.
+
 ## Deploy to Robinhood Chain Testnet
 
 1. Fund the deployer with testnet ETH for gas.
@@ -151,7 +167,7 @@ forge script contracts/script/Deploy.s.sol \
   --broadcast
 ```
 
-Mainnet uses the same script with `--rpc-url robinhood_mainnet`. Set `PRICE_ORACLE` or let the script deploy `ChainlinkPriceOracle` and pass `*_FEED` addresses. Production swaps need a real `ISwapAdapter` for the venue you use (Uniswap, RFQ, or propAMM). `MockSwapAdapter` is for tests and local demos only.
+Testnet can reuse the same script. Leave `QUOTE_TOKEN` empty to deploy mocks, or set verified testnet token addresses. `MockSwapAdapter` is for tests and local demos only.
 
 ## Run the web dashboard
 
@@ -161,9 +177,9 @@ The dashboard lives in `web/` and uses a Swiss Institutional Light layout: warm 
 optimizer/.venv/bin/python web/server.py --host 127.0.0.1 --port 43123
 ```
 
-Open `http://127.0.0.1:43123`. Use the sliders to set risk aversion, cardinality, max weight, and slippage, then choose Stock Tokens (`NVDA`, `AAPL`, `MSFT`, `GOOGL`, `SPY`) and tap **Run QAOA Rebalance**. The page shows the allocation donut and ledger, expected return / volatility / Sharpe-style metrics, `quboHash` / `qaoaRunHash`, vault guardrail checks, Blockscout links for the verified testnet contracts, and the `rebalance(...)` payload for chain `46630`.
+Open `http://127.0.0.1:43123`. Use the sliders to set risk aversion, cardinality, max weight, and slippage, then choose Stock Tokens (`NVDA`, `AAPL`, `MSFT`, `GOOGL`, `SPY`) and tap **Run QAOA Rebalance**. The page shows the allocation donut and ledger, expected return / volatility / Sharpe-style metrics, `quboHash` / `qaoaRunHash`, vault guardrail checks, explorer links, and the `rebalance(...)` payload. Runtime network settings come from `GET /api/config` (`RH_NETWORK`, `VAULT_ADDRESS`, `QUOTE_TOKEN`, `RPC_URL`). Defaults stay on testnet `46630` until you set `RH_NETWORK=mainnet`.
 
-The same server also serves **How It Works** at `/how-it-works` and **Docs** at `/docs`. Connect an EVM wallet on Robinhood Chain Testnet (`46630`) to read live vault NAV, USDG and qRBL balances, and to deposit, withdraw, redeem, or redeem in-kind. Without a wallet the dashboard still loads read-only testnet vault metrics.
+The same server also serves **How It Works** at `/how-it-works` and **Docs** at `/docs`. Connect an EVM wallet on Robinhood Chain Testnet (`46630`) or Mainnet (`4663`) to read live vault NAV, USDG and qRBL balances, and to deposit, withdraw, redeem, or redeem in-kind. Without a wallet the dashboard still loads read-only vault metrics for the configured network. QAOA requests run in a dedicated worker process so repeated `POST /api/optimize` calls stay healthy.
 
 Verified Robinhood Chain Testnet deployments:
 
