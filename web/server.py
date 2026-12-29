@@ -7,7 +7,6 @@ import argparse
 import json
 import os
 import sys
-import threading
 import traceback
 import urllib.error
 import urllib.request
@@ -19,13 +18,23 @@ from urllib.parse import urlparse
 WEB_ROOT = Path(__file__).resolve().parent
 REPO_ROOT = WEB_ROOT.parent
 OPTIMIZER_ROOT = REPO_ROOT / "optimizer"
+if str(WEB_ROOT) not in sys.path:
+    sys.path.insert(0, str(WEB_ROOT))
 if str(OPTIMIZER_ROOT) not in sys.path:
     sys.path.insert(0, str(OPTIMIZER_ROOT))
 
+from qaoa_runtime import RUNTIME  # noqa: E402
+
 TESTNET_RPC = "https://rpc.testnet.chain.robinhood.com"
 TESTNET_CHAIN_ID = 46630
+TESTNET_CHAIN_ID_HEX = "0xb626"
 TESTNET_EXPLORER = "https://explorer.testnet.chain.robinhood.com"
+MAINNET_RPC = "https://rpc.mainnet.chain.robinhood.com"
 MAINNET_CHAIN_ID = 4663
+MAINNET_CHAIN_ID_HEX = "0x1237"
+MAINNET_EXPLORER = "https://robinhoodchain.blockscout.com"
+MAINNET_SWAP_ROUTER = "0xCaf681a66D020601342297493863E78C959E5cb2"
+MAINNET_UNISWAP_FACTORY = "0x1f7d7550B1b028f7571E69A784071F0205FD2EfA"
 MAX_BODY_BYTES = 16_384
 VAULT_MAX_SLIPPAGE_BPS = 100
 VAULT_MAX_STALENESS_SECONDS = 3 * 24 * 60 * 60
@@ -64,15 +73,95 @@ TESTNET_ADDRESSES = {
     "GOOG": "0x4906664B178C375bf175D00534D4A940f147E4ed",
     "SPY": "0x270D5077de8FD1eA8907F193918043732b48eCF7",
 }
-# Qiskit's native accelerator is not reliable across concurrent request threads.
-OPTIMIZE_LOCK = threading.Lock()
+MAINNET_ADDRESSES = {
+    "USDG": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+    "VAULT": "",
+    "ORACLE": "",
+    "ADAPTER": "",
+    "SWAP_ROUTER": MAINNET_SWAP_ROUTER,
+    "FACTORY": MAINNET_UNISWAP_FACTORY,
+    "NVDA": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+    "AAPL": "0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+    "MSFT": "0xe93237C50D904957Cf27E7B1133b510C669c2e74",
+    "GOOGL": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+    "GOOG": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+    "SPY": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+}
+MAINNET_FEEDS = {
+    "NVDA": "0x379EC4f7C378F34a1B47E4F3cbeBCbAC3E8E9F15",
+    "AAPL": "0x6B22A786bAa607d76728168703a39Ea9C99f2cD0",
+    "MSFT": "0x45C3C877C15E6BA2EBB19eA114Ea508d14C1Af2E",
+    "GOOGL": "0xF6f373a037c30F0e5010d854385cA89185AE638b",
+    "SPY": "0x319724394D3A0e3669269846abE664Cd621f9f6A",
+}
+MAINNET_FEES = {"NVDA": 500, "AAPL": 500, "MSFT": 3000, "GOOGL": 500, "SPY": 500}
+
+
+def _env(name: str, default: str = "") -> str:
+    return (os.environ.get(name) or default).strip()
+
+
+def runtime_config() -> dict[str, Any]:
+    """Resolve dashboard network settings from environment variables.
+
+    Defaults stay on the verified Robinhood Chain Testnet vault. Setting
+    RH_NETWORK=mainnet (and VAULT_ADDRESS once deployed) flips RPC, explorer,
+    tokens, and wallet helpers to chain 4663.
+    """
+    requested = _env("RH_NETWORK", "testnet").lower()
+    mainnet = requested in {"mainnet", "4663", "robinhood-mainnet", "robinhood_mainnet"}
+    if mainnet:
+        contracts = dict(MAINNET_ADDRESSES)
+        contracts["VAULT"] = _env("VAULT_ADDRESS", contracts["VAULT"])
+        contracts["USDG"] = _env("QUOTE_TOKEN", contracts["USDG"])
+        contracts["ORACLE"] = _env("PRICE_ORACLE", contracts["ORACLE"])
+        contracts["ADAPTER"] = _env("SWAP_ADAPTER", contracts["ADAPTER"])
+        contracts["SWAP_ROUTER"] = _env("SWAP_ROUTER", contracts["SWAP_ROUTER"])
+        return {
+            "ok": True,
+            "networkId": "mainnet",
+            "network": "Robinhood Chain Mainnet",
+            "short": "Mainnet 4663",
+            "chainId": MAINNET_CHAIN_ID,
+            "chainIdHex": MAINNET_CHAIN_ID_HEX,
+            "rpc": _env("RPC_URL", MAINNET_RPC),
+            "explorer": MAINNET_EXPLORER,
+            "gasToken": "ETH",
+            "quoteDecimals": QUOTE_DECIMALS,
+            "shareDecimals": SHARE_DECIMALS,
+            "contracts": contracts,
+            "feeds": dict(MAINNET_FEEDS),
+            "feeTiers": dict(MAINNET_FEES),
+            "vaultConfigured": bool(contracts["VAULT"]),
+        }
+
+    contracts = dict(TESTNET_ADDRESSES)
+    if _env("VAULT_ADDRESS"):
+        contracts["VAULT"] = _env("VAULT_ADDRESS")
+    if _env("QUOTE_TOKEN"):
+        contracts["USDG"] = _env("QUOTE_TOKEN")
+    return {
+        "ok": True,
+        "networkId": "testnet",
+        "network": "Robinhood Chain Testnet",
+        "short": "Testnet 46630",
+        "chainId": TESTNET_CHAIN_ID,
+        "chainIdHex": TESTNET_CHAIN_ID_HEX,
+        "rpc": _env("RPC_URL", TESTNET_RPC),
+        "explorer": TESTNET_EXPLORER,
+        "gasToken": "ETH",
+        "quoteDecimals": QUOTE_DECIMALS,
+        "shareDecimals": SHARE_DECIMALS,
+        "contracts": contracts,
+        "feeds": {},
+        "feeTiers": {},
+        "vaultConfigured": bool(contracts["VAULT"]),
+    }
 
 
 def _qiskit_status() -> dict[str, Any]:
     try:
-        import qiskit
-
-        return {"available": True, "version": getattr(qiskit, "__version__", "unknown")}
+        return RUNTIME.qiskit_status()
     except Exception as exc:  # pragma: no cover - environment dependent
         return {"available": False, "error": str(exc)}
 
@@ -84,25 +173,29 @@ def healthz_payload() -> dict[str, str]:
 
 def health_payload() -> dict[str, Any]:
     qiskit = _qiskit_status()
+    config = runtime_config()
     return {
         "ok": True,
-        "mode": "local-qaoa" if qiskit["available"] else "degraded",
+        "mode": "local-qaoa" if qiskit.get("available") else "degraded",
         "qiskit": qiskit,
-        "chainId": TESTNET_CHAIN_ID,
-        "rpc": TESTNET_RPC,
-        "explorer": TESTNET_EXPLORER,
-        "contracts": TESTNET_ADDRESSES,
+        "chainId": config["chainId"],
+        "rpc": config["rpc"],
+        "explorer": config["explorer"],
+        "contracts": config["contracts"],
         "pages": ["/", "/how-it-works", "/docs"],
         "quoteDecimals": QUOTE_DECIMALS,
         "shareDecimals": SHARE_DECIMALS,
         "mainnetChainId": MAINNET_CHAIN_ID,
+        "network": config["network"],
+        "networkId": config["networkId"],
     }
 
 
 def _rpc(method: str, params: list[Any] | None = None) -> Any:
+    config = runtime_config()
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or []}).encode()
     request = urllib.request.Request(
-        TESTNET_RPC,
+        config["rpc"],
         data=payload,
         headers={"Content-Type": "application/json", "User-Agent": "quantum-rebalancer-dashboard/0.1"},
     )
@@ -114,28 +207,29 @@ def _rpc(method: str, params: list[Any] | None = None) -> Any:
 
 
 def network_payload() -> dict[str, Any]:
+    config = runtime_config()
     try:
         chain_hex = _rpc("eth_chainId")
         block_hex = _rpc("eth_blockNumber")
         chain_id = int(chain_hex, 16)
         return {
-            "ok": chain_id == TESTNET_CHAIN_ID,
+            "ok": chain_id == config["chainId"],
             "chainId": chain_id,
-            "expectedChainId": TESTNET_CHAIN_ID,
+            "expectedChainId": config["chainId"],
             "blockNumber": int(block_hex, 16),
-            "rpc": TESTNET_RPC,
+            "rpc": config["rpc"],
             "gasToken": "ETH",
-            "network": "Robinhood Chain Testnet",
+            "network": config["network"],
         }
     except (urllib.error.URLError, TimeoutError, RuntimeError, ValueError) as exc:
         return {
             "ok": False,
             "chainId": None,
-            "expectedChainId": TESTNET_CHAIN_ID,
+            "expectedChainId": config["chainId"],
             "blockNumber": None,
-            "rpc": TESTNET_RPC,
+            "rpc": config["rpc"],
             "gasToken": "ETH",
-            "network": "Robinhood Chain Testnet",
+            "network": config["network"],
             "error": str(exc),
         }
 
@@ -238,7 +332,7 @@ def guardrail_report(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
         {
             "id": "chain",
             "label": "Target chain",
-            "ok": payload["chainId"] == TESTNET_CHAIN_ID,
+            "ok": payload["chainId"] == runtime_config()["chainId"],
             "detail": f"payload chainId {payload['chainId']}",
         },
     ]
@@ -264,8 +358,22 @@ def _uint_call(to: str, data: str) -> int:
 
 
 def vault_payload() -> dict[str, Any]:
-    vault = TESTNET_ADDRESSES["VAULT"]
-    usdg = TESTNET_ADDRESSES["USDG"]
+    config = runtime_config()
+    vault = config["contracts"].get("VAULT") or ""
+    usdg = config["contracts"].get("USDG") or ""
+    if not vault or not usdg:
+        return {
+            "ok": False,
+            "chainId": config["chainId"],
+            "network": config["network"],
+            "rpc": config["rpc"],
+            "explorer": config["explorer"],
+            "vault": vault,
+            "quoteToken": usdg,
+            "quoteDecimals": QUOTE_DECIMALS,
+            "shareDecimals": SHARE_DECIMALS,
+            "error": "VAULT_ADDRESS is not configured for this network",
+        }
     try:
         total_assets = _uint_call(vault, SELECTOR_TOTAL_ASSETS)
         total_supply = _uint_call(vault, SELECTOR_TOTAL_SUPPLY)
@@ -281,10 +389,10 @@ def vault_payload() -> dict[str, Any]:
         share_scale = 10**SHARE_DECIMALS
         return {
             "ok": True,
-            "chainId": TESTNET_CHAIN_ID,
-            "network": "Robinhood Chain Testnet",
-            "rpc": TESTNET_RPC,
-            "explorer": TESTNET_EXPLORER,
+            "chainId": config["chainId"],
+            "network": config["network"],
+            "rpc": config["rpc"],
+            "explorer": config["explorer"],
             "blockNumber": block_number,
             "vault": vault,
             "quoteToken": usdg,
@@ -303,10 +411,10 @@ def vault_payload() -> dict[str, Any]:
     except (urllib.error.URLError, TimeoutError, RuntimeError, ValueError) as exc:
         return {
             "ok": False,
-            "chainId": TESTNET_CHAIN_ID,
-            "network": "Robinhood Chain Testnet",
-            "rpc": TESTNET_RPC,
-            "explorer": TESTNET_EXPLORER,
+            "chainId": config["chainId"],
+            "network": config["network"],
+            "rpc": config["rpc"],
+            "explorer": config["explorer"],
             "vault": vault,
             "quoteToken": usdg,
             "quoteDecimals": QUOTE_DECIMALS,
@@ -316,23 +424,21 @@ def vault_payload() -> dict[str, Any]:
 
 
 def optimize_payload(body: dict[str, Any]) -> dict[str, Any]:
-    from quantum_rebalancer.pipeline import run_optimizer
-
     request = parse_optimize_request(body)
-    with OPTIMIZE_LOCK:
-        result = run_optimizer(
-            tickers=request["tickers"],
-            cardinality=request["cardinality"],
-            max_weight_bps=request["max_weight_bps"],
-            risk_aversion=request["risk_aversion"],
-            reps=request["reps"],
-            shots=request["shots"],
-            seed=request["seed"],
-            maxiter=request["maxiter"],
-            chain_id=TESTNET_CHAIN_ID,
-            max_slippage_bps=request["max_slippage_bps"],
-            token_addresses=TESTNET_ADDRESSES,
-        )
+    config = runtime_config()
+    result = RUNTIME.run(
+        tickers=request["tickers"],
+        cardinality=request["cardinality"],
+        max_weight_bps=request["max_weight_bps"],
+        risk_aversion=request["risk_aversion"],
+        reps=request["reps"],
+        shots=request["shots"],
+        seed=request["seed"],
+        maxiter=request["maxiter"],
+        chain_id=config["chainId"],
+        max_slippage_bps=request["max_slippage_bps"],
+        token_addresses=config["contracts"],
+    )
     result["mode"] = "local-qaoa"
     result["guardrails"] = guardrail_report(result, request)
     result["network"] = network_payload()
@@ -372,6 +478,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
         if path == "/api/health":
             self._send_json(200, health_payload())
+            return
+        if path == "/api/config":
+            self._send_json(200, runtime_config())
             return
         if path == "/api/network":
             self._send_json(200, network_payload())
@@ -420,7 +529,8 @@ def main() -> int:
     parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=_default_port())
     args = parser.parse_args()
-    # Concurrent handlers keep /healthz responsive during QAOA; OPTIMIZE_LOCK serializes Aer.
+    # Concurrent handlers keep /healthz and static pages responsive during QAOA.
+    # Optimizer work runs in a dedicated spawned process, never on request threads.
     server = ThreadingHTTPServer((args.host, args.port), DashboardHandler)
     server.daemon_threads = True
     print(f"Quantum rebalancer dashboard on http://{args.host}:{args.port}", flush=True)

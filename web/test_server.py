@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import socket
 import subprocess
 import sys
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 WEB_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(WEB_ROOT))
@@ -20,6 +22,7 @@ from server import (  # noqa: E402
     health_payload,
     healthz_payload,
     parse_optimize_request,
+    runtime_config,
     vault_payload,
 )
 
@@ -150,6 +153,14 @@ def test_spa_routes_and_vault_api():
         assert status == 200
         vault = json.loads(body)
         assert vault["vault"] == TESTNET_ADDRESSES["VAULT"]
+        status, content_type, body = _get(base + "/api/config")
+        assert status == 200
+        assert content_type == "application/json"
+        config = json.loads(body)
+        assert config["chainId"] == 46630
+        assert config["networkId"] == "testnet"
+        assert config["rpc"] == "https://rpc.testnet.chain.robinhood.com"
+        assert config["contracts"]["VAULT"] == TESTNET_ADDRESSES["VAULT"]
         status, content_type, body = _get(base + "/wallet.js")
         assert status == 200
         assert "wallet_switchEthereumChain" in body
@@ -160,3 +171,103 @@ def test_spa_routes_and_vault_api():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_runtime_config_defaults_to_testnet(monkeypatch):
+    monkeypatch.delenv("RH_NETWORK", raising=False)
+    monkeypatch.delenv("VAULT_ADDRESS", raising=False)
+    monkeypatch.delenv("QUOTE_TOKEN", raising=False)
+    monkeypatch.delenv("RPC_URL", raising=False)
+    config = runtime_config()
+    assert config["chainId"] == 46630
+    assert config["explorer"] == "https://explorer.testnet.chain.robinhood.com"
+    assert config["contracts"]["USDG"] == TESTNET_ADDRESSES["USDG"]
+
+
+def test_runtime_config_mainnet_switch(monkeypatch):
+    monkeypatch.setenv("RH_NETWORK", "mainnet")
+    monkeypatch.setenv("VAULT_ADDRESS", "0x1111111111111111111111111111111111111111")
+    monkeypatch.setenv("QUOTE_TOKEN", "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168")
+    config = runtime_config()
+    assert config["chainId"] == 4663
+    assert config["chainIdHex"] == "0x1237"
+    assert config["rpc"] == "https://rpc.mainnet.chain.robinhood.com"
+    assert config["explorer"] == "https://robinhoodchain.blockscout.com"
+    assert config["contracts"]["VAULT"] == "0x1111111111111111111111111111111111111111"
+    assert config["contracts"]["NVDA"] == "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC"
+    assert config["contracts"]["SWAP_ROUTER"] == "0xCaf681a66D020601342297493863E78C959E5cb2"
+    assert config["feeTiers"]["MSFT"] == 3000
+    assert config["feeds"]["SPY"] == "0x319724394D3A0e3669269846abE664Cd621f9f6A"
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _post_json(url: str, payload: dict, timeout: float = 90) -> tuple[int, dict]:
+    request = Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(request, timeout=timeout) as response:
+        return response.status, json.loads(response.read().decode())
+
+
+def test_repeated_optimize_requests_do_not_crash_server():
+    port = _free_port()
+    proc = subprocess.Popen(
+        [sys.executable, str(WEB_ROOT / "server.py"), "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(WEB_ROOT.parent),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    base = f"http://127.0.0.1:{port}"
+    try:
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                output = proc.stdout.read() if proc.stdout else ""
+                raise AssertionError(f"server exited during boot: {output}")
+            try:
+                status, _, body = _get(base + "/healthz")
+                if status == 200 and json.loads(body) == {"status": "ok"}:
+                    break
+            except Exception:
+                time.sleep(0.1)
+        else:
+            raise AssertionError("server did not become healthy")
+
+        request = {
+            "tickers": ["NVDA", "AAPL", "MSFT", "GOOG", "SPY"],
+            "cardinality": 3,
+            "maxWeightBps": 4000,
+            "riskAversion": 2.5,
+            "maxSlippageBps": 50,
+            "reps": 1,
+            "shots": 128,
+            "seed": 7,
+            "maxiter": 4,
+        }
+        for index in range(3):
+            status, payload = _post_json(base + "/api/optimize", request)
+            assert status == 200, f"optimize call {index + 1} returned {status}"
+            assert payload["mode"] == "local-qaoa"
+            assert payload["rebalance"]["qaoaRunHash"]
+            assert payload["optimizer"]["selected"]
+            assert proc.poll() is None, f"server crashed after optimize call {index + 1}"
+            health_status, _, health_body = _get(base + "/healthz")
+            assert health_status == 200
+            assert json.loads(health_body) == {"status": "ok"}
+        assert proc.poll() is None
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)

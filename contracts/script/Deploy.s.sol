@@ -7,6 +7,7 @@ import {MockERC20} from "../src/mocks/MockERC20.sol";
 import {MockPriceOracle} from "../src/mocks/MockPriceOracle.sol";
 import {MockSwapAdapter} from "../src/mocks/MockSwapAdapter.sol";
 import {ChainlinkPriceOracle} from "../src/oracle/ChainlinkPriceOracle.sol";
+import {UniswapV3SwapAdapter} from "../src/adapters/UniswapV3SwapAdapter.sol";
 
 /// @notice Deploy the vault stack.
 ///
@@ -16,12 +17,18 @@ import {ChainlinkPriceOracle} from "../src/oracle/ChainlinkPriceOracle.sol";
 /// Robinhood Chain Testnet:
 ///   forge script contracts/script/Deploy.s.sol --rpc-url robinhood_testnet --broadcast
 ///
+/// Robinhood Chain Mainnet (QUOTE_TOKEN set):
+///   forge script contracts/script/Deploy.s.sol --rpc-url robinhood_mainnet --broadcast
+///
 /// Environment:
 ///   PRIVATE_KEY, KEEPER_ADDRESS,
-///   QUOTE_TOKEN, SWAP_ADAPTER, PRICE_ORACLE (optional; mocks deployed when omitted),
-///   NVDA_TOKEN, AAPL_TOKEN, MSFT_TOKEN, GOOGL_TOKEN, SPY_TOKEN (optional basket),
-///   NVDA_FEED, AAPL_FEED, MSFT_FEED, GOOGL_FEED, SPY_FEED (used with ChainlinkPriceOracle)
+///   QUOTE_TOKEN, SWAP_ADAPTER, PRICE_ORACLE, SWAP_ROUTER,
+///   NVDA_TOKEN, AAPL_TOKEN, MSFT_TOKEN, GOOGL_TOKEN, SPY_TOKEN,
+///   NVDA_FEED, AAPL_FEED, MSFT_FEED, GOOGL_FEED, SPY_FEED,
+///   NVDA_FEE, AAPL_FEE, MSFT_FEE, GOOGL_FEE, SPY_FEE
 contract Deploy is Script {
+    address internal constant MAINNET_SWAP_ROUTER = 0xCaf681a66D020601342297493863E78C959E5cb2;
+
     function run() external {
         uint256 deployerKey = vm.envUint("PRIVATE_KEY");
         address deployer = vm.addr(deployerKey);
@@ -34,9 +41,11 @@ contract Deploy is Script {
         address oracleAddr = vm.envOr("PRICE_ORACLE", address(0));
 
         bool deployMocks = quote == address(0);
+        bool deployedUniswapAdapter = false;
         MockERC20 mockUsdg;
         MockPriceOracle mockOracle;
         MockSwapAdapter mockAdapter;
+        UniswapV3SwapAdapter uniswapAdapter;
 
         if (deployMocks) {
             mockUsdg = new MockERC20("Global Dollar", "USDG", 6);
@@ -51,10 +60,20 @@ contract Deploy is Script {
             console2.log("Deployed mock USDG", quote);
             console2.log("Deployed mock oracle", oracleAddr);
             console2.log("Deployed mock adapter", adapterAddr);
-        } else if (oracleAddr == address(0)) {
-            ChainlinkPriceOracle chainlinkOracle = new ChainlinkPriceOracle(quote);
-            oracleAddr = address(chainlinkOracle);
-            console2.log("Deployed ChainlinkPriceOracle", oracleAddr);
+        } else {
+            if (oracleAddr == address(0)) {
+                ChainlinkPriceOracle chainlinkOracle = new ChainlinkPriceOracle(quote);
+                oracleAddr = address(chainlinkOracle);
+                console2.log("Deployed ChainlinkPriceOracle", oracleAddr);
+            }
+            if (adapterAddr == address(0)) {
+                address swapRouter = vm.envOr("SWAP_ROUTER", MAINNET_SWAP_ROUTER);
+                uniswapAdapter = new UniswapV3SwapAdapter(swapRouter);
+                adapterAddr = address(uniswapAdapter);
+                deployedUniswapAdapter = true;
+                console2.log("Deployed UniswapV3SwapAdapter", adapterAddr);
+                console2.log("SwapRouter02", swapRouter);
+            }
         }
 
         if (adapterAddr == address(0)) {
@@ -70,16 +89,90 @@ contract Deploy is Script {
             minRebalanceInterval: uint64(vm.envOr("MIN_REBALANCE_INTERVAL", uint256(0)))
         });
 
-        QuantumRebalancerVault vault =
-            new QuantumRebalancerVault(quote, oracleAddr, adapterAddr, keeper, g);
+        QuantumRebalancerVault vault = new QuantumRebalancerVault(quote, oracleAddr, adapterAddr, keeper, g);
         console2.log("QuantumRebalancerVault", address(vault));
         console2.log("chainId", block.chainid);
 
-        _maybeAddAsset(vault, mockOracle, mockAdapter, "NVDA_TOKEN", "NVDA_FEED", 140e8, deployMocks, "NVDA");
-        _maybeAddAsset(vault, mockOracle, mockAdapter, "AAPL_TOKEN", "AAPL_FEED", 220e8, deployMocks, "AAPL");
-        _maybeAddAsset(vault, mockOracle, mockAdapter, "MSFT_TOKEN", "MSFT_FEED", 420e8, deployMocks, "MSFT");
-        _maybeAddAsset(vault, mockOracle, mockAdapter, "GOOGL_TOKEN", "GOOGL_FEED", 175e8, deployMocks, "GOOGL");
-        _maybeAddAsset(vault, mockOracle, mockAdapter, "SPY_TOKEN", "SPY_FEED", 580e8, deployMocks, "SPY");
+        if (deployedUniswapAdapter) {
+            uniswapAdapter.setAuthorizedCaller(address(vault), true);
+            console2.log("Authorized vault on UniswapV3SwapAdapter", address(vault));
+        }
+
+        _maybeAddAsset(
+            vault,
+            mockOracle,
+            mockAdapter,
+            uniswapAdapter,
+            quote,
+            "NVDA_TOKEN",
+            "NVDA_FEED",
+            "NVDA_FEE",
+            500,
+            140e8,
+            deployMocks,
+            deployedUniswapAdapter,
+            "NVDA"
+        );
+        _maybeAddAsset(
+            vault,
+            mockOracle,
+            mockAdapter,
+            uniswapAdapter,
+            quote,
+            "AAPL_TOKEN",
+            "AAPL_FEED",
+            "AAPL_FEE",
+            500,
+            220e8,
+            deployMocks,
+            deployedUniswapAdapter,
+            "AAPL"
+        );
+        _maybeAddAsset(
+            vault,
+            mockOracle,
+            mockAdapter,
+            uniswapAdapter,
+            quote,
+            "MSFT_TOKEN",
+            "MSFT_FEED",
+            "MSFT_FEE",
+            3_000,
+            420e8,
+            deployMocks,
+            deployedUniswapAdapter,
+            "MSFT"
+        );
+        _maybeAddAsset(
+            vault,
+            mockOracle,
+            mockAdapter,
+            uniswapAdapter,
+            quote,
+            "GOOGL_TOKEN",
+            "GOOGL_FEED",
+            "GOOGL_FEE",
+            500,
+            175e8,
+            deployMocks,
+            deployedUniswapAdapter,
+            "GOOGL"
+        );
+        _maybeAddAsset(
+            vault,
+            mockOracle,
+            mockAdapter,
+            uniswapAdapter,
+            quote,
+            "SPY_TOKEN",
+            "SPY_FEED",
+            "SPY_FEE",
+            500,
+            580e8,
+            deployMocks,
+            deployedUniswapAdapter,
+            "SPY"
+        );
 
         vm.stopBroadcast();
     }
@@ -88,10 +181,15 @@ contract Deploy is Script {
         QuantumRebalancerVault vault,
         MockPriceOracle mockOracle,
         MockSwapAdapter mockAdapter,
+        UniswapV3SwapAdapter uniswapAdapter,
+        address quote,
         string memory tokenEnv,
         string memory feedEnv,
+        string memory feeEnv,
+        uint256 defaultFee,
         uint256 mockPrice,
         bool deployMocks,
+        bool deployedUniswapAdapter,
         string memory symbol
     ) internal {
         address token = vm.envOr(tokenEnv, address(0));
@@ -110,6 +208,11 @@ contract Deploy is Script {
         if (!deployMocks && feed != address(0)) {
             ChainlinkPriceOracle(address(vault.priceOracle())).setFeed(token, feed);
             console2.log(string.concat(symbol, " feed"), feed);
+        }
+        if (deployedUniswapAdapter) {
+            uint24 fee = uint24(vm.envOr(feeEnv, defaultFee));
+            uniswapAdapter.setFeeTier(quote, token, fee);
+            console2.log(string.concat(symbol, " USDG fee"), fee);
         }
         console2.log(string.concat("Listed ", symbol), token);
     }

@@ -1,8 +1,16 @@
-const EXPLORER = "https://explorer.testnet.chain.robinhood.com";
+let EXPLORER = "https://explorer.testnet.chain.robinhood.com";
 let VAULT_NAV = 99900;
 const REBALANCE_TX = "0x965024cf963b59a46e157e369dbedd954236253bedf635d678b9b52a4d535e63";
+let APP_CONFIG = {
+  chainId: 46630,
+  network: "Robinhood Chain Testnet",
+  networkId: "testnet",
+  rpc: "https://rpc.testnet.chain.robinhood.com",
+  explorer: EXPLORER,
+  contracts: {},
+};
 
-const CONTRACTS = [
+let CONTRACTS = [
   { id: "vault", name: "QuantumRebalancerVault", address: "0x2366888aB3f8c04F910c8477C9b52C1ADdD30390" },
   { id: "usdg", name: "Mock USDG", address: "0xbC7768288fD7FDf8234116fE8F160B32AD146b63" },
   { id: "oracle", name: "MockPriceOracle", address: "0x364928Ed5af46183CF2A2b12e867029691EE88C9" },
@@ -14,7 +22,7 @@ const CONTRACTS = [
   { id: "SPY", name: "SPY", address: "0x270D5077de8FD1eA8907F193918043732b48eCF7" },
 ];
 
-const TOKEN_ADDRESS = Object.fromEntries(CONTRACTS.filter((item) => item.address && ["NVDA", "AAPL", "MSFT", "GOOGL", "SPY"].includes(item.id)).map((item) => [item.id, item.address]));
+let TOKEN_ADDRESS = Object.fromEntries(CONTRACTS.filter((item) => item.address && ["NVDA", "AAPL", "MSFT", "GOOGL", "SPY"].includes(item.id)).map((item) => [item.id, item.address]));
 
 const TOKENS = [
   { id: "NVDA", name: "NVIDIA", color: "#16140F", price: 140 },
@@ -106,7 +114,52 @@ function tokenMeta(ticker) {
 }
 
 function explorerAddress(address) {
-  return `${EXPLORER}/address/${address}`;
+  if (!address) return configuredExplorer();
+  return `${configuredExplorer()}/address/${address}`;
+}
+
+function configuredExplorer() {
+  return APP_CONFIG.explorer || EXPLORER;
+}
+
+function applyRuntimeConfig(config) {
+  if (!config) return;
+  APP_CONFIG = config;
+  EXPLORER = config.explorer || EXPLORER;
+  const contracts = config.contracts || {};
+  const mainnet = config.networkId === "mainnet";
+  CONTRACTS = [
+    { id: "vault", name: "QuantumRebalancerVault", address: contracts.VAULT || "" },
+    { id: "usdg", name: mainnet ? "USDG" : "Mock USDG", address: contracts.USDG || "" },
+    { id: "oracle", name: mainnet ? "ChainlinkPriceOracle" : "MockPriceOracle", address: contracts.ORACLE || "" },
+    { id: "adapter", name: mainnet ? "UniswapV3SwapAdapter" : "MockSwapAdapter", address: contracts.ADAPTER || contracts.SWAP_ROUTER || "" },
+    { id: "NVDA", name: "NVDA", address: contracts.NVDA || "" },
+    { id: "AAPL", name: "AAPL", address: contracts.AAPL || "" },
+    { id: "MSFT", name: "MSFT", address: contracts.MSFT || "" },
+    { id: "GOOGL", name: "GOOGL", address: contracts.GOOGL || "" },
+    { id: "SPY", name: "SPY", address: contracts.SPY || "" },
+  ].filter((item) => item.address);
+  TOKEN_ADDRESS = Object.fromEntries(CONTRACTS.filter((item) => ["NVDA", "AAPL", "MSFT", "GOOGL", "SPY"].includes(item.id)).map((item) => [item.id, item.address]));
+  const vaultLink = document.getElementById("vaultLink");
+  if (vaultLink && contracts.VAULT) {
+    vaultLink.href = explorerAddress(contracts.VAULT);
+    vaultLink.textContent = `Vault ${contracts.VAULT.slice(0, 6)}…${contracts.VAULT.slice(-4)}`;
+  }
+  const contractsTitle = document.getElementById("contractsTitle");
+  if (contractsTitle) contractsTitle.textContent = mainnet ? "Mainnet contracts" : "Testnet contracts";
+  const payloadSub = document.querySelector(".payload-sub");
+  if (payloadSub) payloadSub.textContent = `Ready for QuantumRebalancerVault on chain ${config.chainId}.`;
+  renderContracts();
+}
+
+async function loadRuntimeConfig() {
+  try {
+    const config = await readJson("/api/config");
+    applyRuntimeConfig(config);
+    return config;
+  } catch {
+    return APP_CONFIG;
+  }
 }
 
 function shortHash(value) {
@@ -207,19 +260,19 @@ async function refreshStatus() {
   }
 
   try {
-    const network = await readJson("/api/network").catch(() => fetchTestnetDirect());
+    const network = await readJson("/api/network").catch(() => fetchConfiguredNetwork());
     if (network.ok) {
       state.networkOk = true;
       setPill(els.networkPill, `Verified · Block ${network.blockNumber}`, "ok");
       els.networkDetail.textContent = `${network.network} · chain ID ${network.chainId} · block ${network.blockNumber} · gas ${network.gasToken}`;
     } else {
       state.networkOk = false;
-      setPill(els.networkPill, "Testnet RPC unreachable", "warn");
-      els.networkDetail.textContent = network.error || "Could not read Robinhood Chain Testnet status.";
+      setPill(els.networkPill, `${APP_CONFIG.networkId === "mainnet" ? "Mainnet" : "Testnet"} RPC unreachable`, "warn");
+      els.networkDetail.textContent = network.error || `Could not read ${APP_CONFIG.network} status.`;
     }
   } catch (error) {
     state.networkOk = false;
-    setPill(els.networkPill, "Testnet RPC unreachable", "warn");
+    setPill(els.networkPill, `${APP_CONFIG.networkId === "mainnet" ? "Mainnet" : "Testnet"} RPC unreachable`, "warn");
     els.networkDetail.textContent = error.message;
   }
 
@@ -236,8 +289,8 @@ function applyLiveVault(stats) {
   }
 }
 
-async function fetchTestnetDirect() {
-  const rpc = "https://rpc.testnet.chain.robinhood.com";
+async function fetchConfiguredNetwork() {
+  const rpc = APP_CONFIG.rpc || "https://rpc.testnet.chain.robinhood.com";
   const post = async (method) => {
     const response = await fetch(rpc, {
       method: "POST",
@@ -250,10 +303,10 @@ async function fetchTestnetDirect() {
   const chainId = parseInt(await post("eth_chainId"), 16);
   const blockNumber = parseInt(await post("eth_blockNumber"), 16);
   return {
-    ok: chainId === 46630,
+    ok: chainId === APP_CONFIG.chainId,
     chainId,
     blockNumber,
-    network: "Robinhood Chain Testnet",
+    network: APP_CONFIG.network,
     gasToken: "ETH",
   };
 }
@@ -279,7 +332,7 @@ function classicalFallback(request) {
   const selected = request.tickers.filter((_, i) => weightsBps[i] > 0).map(displayTicker);
   return {
     mode: "classical-fallback",
-    chainId: 46630,
+    chainId: APP_CONFIG.chainId,
     function: "rebalance",
     rebalance: {
       tokens: request.tickers.map((ticker) => TOKEN_ADDRESS[displayTicker(ticker)] || `0x${"00".repeat(20)}`),
@@ -309,7 +362,7 @@ function classicalFallback(request) {
         { label: "Slippage bound", ok: request.maxSlippageBps <= 100, detail: `${request.maxSlippageBps} bps / vault max 100 bps` },
         { label: "Price staleness bound", ok: true, detail: "vault default 3 days" },
         { label: "Submission deadline", ok: true, detail: "local fallback deadline" },
-        { label: "Target chain", ok: true, detail: "payload chainId 46630" },
+        { label: "Target chain", ok: true, detail: `payload chainId ${APP_CONFIG.chainId}` },
       ],
     },
   };
@@ -449,7 +502,7 @@ function renderGuardrails(checks) {
   const verified = {
     label: "Verified on-chain",
     ok: state.networkOk,
-    detail: state.networkOk ? "Robinhood Chain Testnet live" : "Waiting for testnet status",
+    detail: state.networkOk ? `${APP_CONFIG.network} live` : `Waiting for ${APP_CONFIG.networkId} status`,
   };
   els.guardrailList.innerHTML = items.map((check) => {
     const mark = check.ok === true ? "✓" : check.ok === false ? "!" : "·";
@@ -616,6 +669,6 @@ syncControls();
 renderIdle();
 bindNav();
 window.addEventListener("vault:update", (event) => applyLiveVault(event.detail));
-refreshStatus().then(() => {
+loadRuntimeConfig().then(() => refreshStatus()).then(() => {
   if (!state.lastPayload) runRebalance();
 });
